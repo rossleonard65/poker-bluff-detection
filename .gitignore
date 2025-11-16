@@ -1,1 +1,6 @@
 /handhq
+
+.vscode/
+
+__pycache__/
+*.pyc
