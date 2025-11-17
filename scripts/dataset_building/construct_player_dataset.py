@@ -1,9 +1,3 @@
-import json, sys
-import pandas as pd
-
-from helpers import parse_maybe_list, get_active_player_features
-
-
 """
 A script that will load in all of our show down hands from "/data/showdown_hands" and transform them into tabular data files
 These data tables will be player-wise. Specifically, we will be storing the features of each player in each hand, given that the player
@@ -14,9 +8,15 @@ actually makes it to showdown. We store all of the relevant features for that pl
     - Other features of the hand itself
 """
 
+import json, sys
+import pandas as pd
+
+from helpers import parse_maybe_list, get_active_player_features
+
+
 
 dataset = []
-file = r"data\raw\abs NLH handhq_1-OBFUSCATED.phhs"
+file = r"data\showdown_hands\ABS-2009-07-01_2009-07-23_50NLH_OBFU.json"
 
 """
 # folder = "data/showdown_hands"

@@ -22,9 +22,9 @@ def parse_maybe_list(value):
 
 
 
-##############################################
-#   Raw PHH data transformation functions    #
-##############################################
+#############################################
+#   Raw PHH data transformation functions   #
+#############################################
 
 def identify_blinds(blinds_or_straddles: list[float]):
         
@@ -84,8 +84,18 @@ def parse_hand_actions(actions: list[str], blinds_or_straddles: list[float]):
                     'showdown': [
                         'p6 shows 7d8c',
                         'p8 shows ????'
-                    ], 
-                    'final_pot': 41.75
+                    ],
+                    'pot_sizes': [
+                        6.75,
+                        11.75,
+                        25.75,
+                        41.75
+                    ],
+                    'community_cards': [
+                        '3s7h7c',
+                        '5h',
+                        '4h'
+                    ]
                 }
     """
     
@@ -94,13 +104,16 @@ def parse_hand_actions(actions: list[str], blinds_or_straddles: list[float]):
     
     curr_street_index = 0
     streets = ["preflop", "flop", "turn", "river", "showdown"]
+    community_cards = []
     
     action_dict = {street: [] for street in streets} # This will keep track of all player actions at each street
     
     
     current_action = "bet"          # Treat 'bet' as the initial default game state due to the blinds
     current_bet = blind_bets[-1]    # This will be the big blind, unless someone has straddled
-    pot = 0.0                       # We will increment the pot with all bets at the end of each street
+    
+    current_pot = 0.0               # We will increment the pot with all bets at the end of each street
+    pot_sizes = []                  # This will record the pot sizes at the beginning of each street
     
     current_street_actions = {str(position+1): blind for position, blind in enumerate(blind_bets)} # This will document each players bets 
                                                                                               # This gets reset at each street
@@ -114,8 +127,13 @@ def parse_hand_actions(actions: list[str], blinds_or_straddles: list[float]):
             current_action = "checks"
             current_bet = 0
             
+            # Record community cards
+            cards = action.split()[-1]
+            community_cards.append(cards)
+            
             # ADD ALL THE MONEY FROM THE LAST STREET HERE
-            pot += sum(list(current_street_actions.values()))
+            current_pot += round(sum(list(current_street_actions.values())), 2)
+            pot_sizes.append(current_pot)
             current_street_actions = {}     # Reset the actions for the next street
                     
             continue
@@ -127,8 +145,8 @@ def parse_hand_actions(actions: list[str], blinds_or_straddles: list[float]):
             current_action = "shows"
             
             """ Do NOT uncomment this - we cannot increment the pot here as it will do so 'X' times (once per player that makes it to showdown) """
-            # pot += sum(list(current_street_actions.values()))
-            # print(f"Final pot: {pot}")
+            # current_pot += sum(list(current_street_actions.values()))
+            # print(f"Final pot: {current_pot}")
             
                         
         # Identify the street and the current player
@@ -192,9 +210,11 @@ def parse_hand_actions(actions: list[str], blinds_or_straddles: list[float]):
     
     
     # The final increment from the river betting
-    pot += sum(list(current_street_actions.values()))
+    current_pot += round(sum(list(current_street_actions.values())), 2)
+    pot_sizes.append(current_pot)
     
-    action_dict["final_pot"] = pot  
+    action_dict["pot_sizes"] = pot_sizes  
+    action_dict["community_cards"] = community_cards  
         
              
     return action_dict
@@ -246,20 +266,24 @@ def get_active_player_features(hand_feature_set):
     
     active_player_positions = [player_showdown[1] for player_showdown in action_dict.get("showdown")]
     all_player_actions = {position: {} for position in active_player_positions}
+    hand_features = {}
     
     for street, actions in action_dict.items():
         if street in streets:
             for position in active_player_positions:
                 player_actions = [action.replace(f"p{position} ", "").replace("shows ", "") for action in actions if f"p{position} " in action]
                 all_player_actions[position][street] = player_actions
-      
+        else:
+            # This will be the data we have for other fields that are not street actions (final pot size, community cards)
+            hand_features[street] = actions # TODO: These features do not belong in the "action_dict" object as they are not player actions
+            
     # "all_player_actions" only contains players who went to showdown
     
     for player_position, action_list in all_player_actions.items():
         
         player_features = get_player_features(int(player_position), hand_feature_set)
 
-        all_player_features = player_features | action_list
+        all_player_features = player_features | action_list | hand_features
         
         all_player_features
         
