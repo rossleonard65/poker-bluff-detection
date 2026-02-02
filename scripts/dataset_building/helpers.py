@@ -1,5 +1,18 @@
-import ast
+import ast, os
    
+   
+   
+
+
+PLAYER_FEATURES = ["players", "hand", "table", "time", "day", "month", "year", "seats", "antes", "blinds_or_straddles", "starting_stacks"]      # This determines which fields will be extracted from the hand for the player
+STREETS = ["preflop", "flop", "turn", "river", "showdown"]
+STRING_INDEX_FOR_POSITION = 1
+
+DEAL_BOARD = "d db"
+SHOW_MUCK = "sm"
+FOLD = "f"
+CHECK_CALL = "cc"
+BET = "cbr"
 
 #######################
 #   General Helpers   #
@@ -22,23 +35,15 @@ def parse_maybe_list(value):
 
 
 
+
+
 #############################################
 #   Raw PHH data transformation functions   #
 #############################################
+ 
 
-def identify_blinds(blinds_or_straddles: list[float]):
-        
-    blind_bets = []
+def parse_hand_actions(actions: list[str], blind_bets: list[float], source: str, bb_dollar: float):
     
-    for bet in blinds_or_straddles:
-        if bet:
-            blind_bets.append(bet)
-        else:
-            break
-    
-    return blind_bets    
-
-def parse_hand_actions(actions: list[str], blinds_or_straddles: list[float]):
     """
     For a given hand, convert the list of actions into a more detailed description of all player actions.
     
@@ -48,7 +53,7 @@ def parse_hand_actions(actions: list[str], blinds_or_straddles: list[float]):
             For example: ['d dh p1 ????', 'd dh p2 ????', 'd dh p3 ????', 'd dh p4 ????', 'd dh p5 ????', 'd dh p6 ????', 'd dh p7 ????', 'd dh p8 ????', 'p3 f', 'p4 cc', 'p5 f', 'p6 cbr 1', 'p7 f', 'p8 cbr 2', 'p1 f', 'p2 f', 'p4 cc', 'p6 cc', 'd db 3s7h7c', 'p4 cc', 'p6 cc', 'p8 cbr 2.50', 'p4 f', 'p6 cc', 'd db 5h', 'p6 cc', 'p8 cbr 7', 'p6 cc', 'd db 4h', 'p6 cc', 'p8 cbr 1', 'p6 cbr 8', 'p8 cc', 'p6 sm 7d8c', 'p8 sm ????']
         
         
-        - blinds_or_straddles = The raw list of blind bets and straddles derived from a .phh data file
+        - blind_bets = The raw list of blind bets and straddles derived from a .phh data file
         
             For example: [0.25, 0.50, 0, 0, 0, 0, 0, 0]
             
@@ -99,35 +104,31 @@ def parse_hand_actions(actions: list[str], blinds_or_straddles: list[float]):
                 }
     """
     
-    
-    blind_bets = identify_blinds(blinds_or_straddles)
-    
     curr_street_index = 0
-    streets = ["preflop", "flop", "turn", "river", "showdown"]
     community_cards = []
     
-    action_dict = {street: [] for street in streets} # This will keep track of all player actions at each street
+    action_dict = {street: [] for street in STREETS} # This will keep track of all player actions at each street
     
     
-    current_action = "bet"          # Treat 'bet' as the initial default game state due to the blinds
-    current_bet = blind_bets[-1]    # This will be the big blind, unless someone has straddled
+    current_action = "bet"          # Treat 'bet' as the initial default game state
+    current_bet = blind_bets[-1]    # The big blind, unless someone has straddled
+
+    current_pot = 0.0               # Increment the pot with all bets at the end of each street
+    pot_sizes = []                  # Record  pot sizes at the beginning of each street
     
-    current_pot = 0.0               # We will increment the pot with all bets at the end of each street
-    pot_sizes = []                  # This will record the pot sizes at the beginning of each street
-    
-    current_street_actions = {str(position+1): blind for position, blind in enumerate(blind_bets)} # This will document each players bets 
-                                                                                              # This gets reset at each street
-                                                                                              # Initially is just set as the blinds
+    current_street_actions = {str(position+1): blind for position, blind in enumerate(blind_bets)}  # This will document each players bets 
+                                                                                                    # This gets reset at each street
+                                                                                                    # Initially is just set as the blinds
     
     for action in actions:
         
-        # Street incrementing
-        if "d db" in action:
+        # Increment street when "dealer deals board"
+        if DEAL_BOARD in action:
             curr_street_index += 1
             current_action = "checks"
             current_bet = 0
             
-            # Record community cards
+            # Record new community card(s)
             cards = action.split()[-1]
             community_cards.append(cards)
             
@@ -138,42 +139,38 @@ def parse_hand_actions(actions: list[str], blinds_or_straddles: list[float]):
                     
             continue
         
-        elif "sm" in action:
+        elif SHOW_MUCK in action:
             # Signifies the end of the game
             curr_street_index = -1
             
             current_action = "shows"
             
-            """ Do NOT uncomment this - we cannot increment the pot here as it will do so 'X' times (once per player that makes it to showdown) """
-            # current_pot += sum(list(current_street_actions.values()))
-            # print(f"Final pot: {current_pot}")
-            
                         
         # Identify the street and the current player
         curr_player_position = action[1] # this will be the exact string index of the player position
-        street = streets[curr_street_index]
+        street = STREETS[curr_street_index]
 
         
         # Decifer player actions
-        if action[-1] == "f":
+        if action[-1] == FOLD:
             # This will be a player folding
             action_dict[street].append(f"p{curr_player_position} folds")
             continue
         
-        elif "?" in action and "sm" not in action:
+        elif "?" in action and SHOW_MUCK not in action:
             # TODO: Potential to count players in hand here if required
             continue
         
         else:
 
-            if "cbr" in action:
+            if BET in action:
                 current_action = "bet"
-                current_bet = float(action.split()[-1]) # this will be the current bet
+                current_bet = float(action.split()[-1]) # The bet amount
                 
                 current_street_actions[curr_player_position] = current_bet
                 action_dict[street].append(f"p{curr_player_position} bet {current_bet}")
             
-            elif "cc" in action:
+            elif CHECK_CALL in action:
                 
                 if current_action == "checks":                    
                     action_dict[street].append(f"p{curr_player_position} checks")
@@ -194,9 +191,7 @@ def parse_hand_actions(actions: list[str], blinds_or_straddles: list[float]):
                             current_street_actions[curr_player_position] = current_bet                  # Still have to increment the pot with their blind
                             
                         else:    
-                            action_dict[street].append(f"p{curr_player_position} calls {difference}")   # Unsure whether to keep this logic
-                                                                                                        # Basically, the record shows the player calls the difference
-                                                                                                        # Is this preferred to the record showing him call the total...?
+                            action_dict[street].append(f"p{curr_player_position} calls {difference}")
                             current_street_actions[curr_player_position] = current_bet
                         
                     else:   # This will be a regular flat call - ie, the player's first time putting money in the pot this street
@@ -215,98 +210,232 @@ def parse_hand_actions(actions: list[str], blinds_or_straddles: list[float]):
     
     action_dict["pot_sizes"] = pot_sizes  
     action_dict["community_cards"] = community_cards  
+    action_dict["big_blind_size"] = bb_dollar  
+    action_dict["source"] = source  
         
              
     return action_dict
                 
     
-target_fields = ["players", "hand", "table", "time", "day", "month", "year", "seats", "antes", "blinds_or_straddles", "starting_stacks"]      # This determines which fields will be extracted from the hand for the player
-
 def get_player_features(position: int, hand_feature_set: dict):
     """
     Takes a player's position and the hand data and extracts the player's information for that specific hand
     """
     
-    features = {}
+    player_features = {"position": position}
     
     index = position - 1
     
-    for field in target_fields:
+    for feature in PLAYER_FEATURES:
         try:
-            field_data = hand_feature_set.get(field)   
-            if type(field_data) == list:
-                player_data = field_data[index]
+            feature_data = hand_feature_set.get(feature)   
+            if type(feature_data) == list:
+                player_data = feature_data[index]
                 
             else:
-                player_data = field_data.replace("'", "")
+                player_data = feature_data.replace("'", "")
             
-            features[field] = f"'{player_data}'"
+            player_features[feature] = f"'{player_data}'"
             
         except:
-            # Most likely issue here is that the current field is not documented in the given hand
-            features[field] = "Unknown"
+            # Most likely issue here is that the current feature is not documented in the given hand
+            player_features[feature] = "Unknown"
             
-    features["position"] = position
     
-    
-    
-    return features
+    return player_features
+   
     
 def get_active_player_features(hand_feature_set):
     """
-    For a given hand, create a player feature dictionary for each active player. 
+    For a given hand, create a player feature dictionary for each active player.
     """
     rows = [] # Will return a list of feature dictionaries, one for each player
     
-    streets = ["preflop", "flop", "turn", "river", "showdown"]
-       
-    actions = hand_feature_set.get("actions")
-    blinds_or_straddles = hand_feature_set.get("blinds_or_straddles")
-    action_dict = parse_hand_actions(actions, blinds_or_straddles)
+
+    hand_actions = hand_feature_set.get("actions")
+    blinds_or_straddles = [
+        blind 
+        for blind in hand_feature_set.get("blinds_or_straddles")
+        if blind # Removed the "0"'s that are recorded for non-blind players
+    ]
+    source = hand_feature_set.get("source")
+    bb_dollar = hand_feature_set.get("bb_dollar")
     
-    active_player_positions = [player_showdown[1] for player_showdown in action_dict.get("showdown")]
+    
+    action_dict = parse_hand_actions(hand_actions, blinds_or_straddles, source, bb_dollar)
+    
+    active_player_positions = [
+        player[STRING_INDEX_FOR_POSITION]
+        for player in action_dict.get("showdown")
+    ]
     all_player_actions = {position: {} for position in active_player_positions}
+    
     hand_features = {}
     
     for street, actions in action_dict.items():
-        if street in streets:
+        if street in STREETS:
             for position in active_player_positions:
-                player_actions = [action.replace(f"p{position} ", "").replace("shows ", "") for action in actions if f"p{position} " in action]
+                player_actions = [
+                    action.replace(f"p{position} ", "").replace("shows ", "") # dropping text data - only require action info
+                    for action in actions
+                    if f"p{position} " in action
+                ]
                 all_player_actions[position][street] = player_actions
         else:
             # This will be the data we have for other fields that are not street actions (final pot size, community cards)
-            hand_features[street] = actions # TODO: These features do not belong in the "action_dict" object as they are not player actions
+            hand_features[street] = actions
             
     # "all_player_actions" only contains players who went to showdown
-    
-    for player_position, action_list in all_player_actions.items():
+    for player_position, player_actions in all_player_actions.items():
         
         player_features = get_player_features(int(player_position), hand_feature_set)
 
-        all_player_features = player_features | action_list | hand_features
-        
-        all_player_features
+        all_player_features = player_features | player_actions | hand_features
         
         rows.append(all_player_features)
     
     return rows
         
 
+def extract_info_from_filename(file_name: str) -> (str, float):
+    
+    tokens = file_name.split("_")
+    
+    bb_cents = int(tokens[2].replace("NLH", ""))      # The big blind in cents
+    bb_dollar = float(bb_cents / 100)
+    
+    source = tokens[0].split("-")[0]        # The site where the data came from
+    
+    return source, bb_dollar    
+    
+    
+def identify_aggressor(player_level_rows):
+    
+    """
+    For a given hand (which is provided as a list of player level rows of data), identify the villain and the hero.
+    This assumes that the action has gone "Bet-Call", and there was no raises or no checking through.
+    """
+    
+    hero = None
+    villain = None
+    
+    for _, hand_data in player_level_rows.iterrows():
+
+        all_river_actions = hand_data["river"]
+        
+        for action in all_river_actions:
+            if "bet" in action:
+                villain = hand_data
+            else:
+                hero = hand_data
+    
+    return hero, villain
+
+
+def check_river_action(river_action):
+    """
+    Takes in the list of river actions and checks if it is the ideal situation for our research.
+    That is, it is heads up and the action has gone "check-bet-call" or "bet-call". I.e hero is deciding 
+    whether the villain is bluffing or value betting.
+    """
+    
+    if len(river_action) > 3:
+        return False
+    
+    bet = False
+    call = False
+    
+    for action in river_action:
+        if "bet" in action:
+            if bet:
+                # In this case, action has gone bet-bet. We dont want this.
+                return False
+            else:            
+                bet = True
+                
+        elif "call" in action: 
+            call = True
+    
+    if bet and call:
+        return True
+    else:
+        return False
+
+
+def convert_to_hand_data(player_level_rows):
+    
+    hero, villain = identify_aggressor(player_level_rows)
+    
+    if hero is None or villain is None:
+        return {}
+    
+    """
+    Since the Hand and Pot data will be the same for both Hero and Villain entries,
+    we can just use the Hero instance to populate the fields for these features.
+    """
+    
+    row = {
+
+        # Hand Data
+        "source": hero["source"],
+        "stakes": hero["big_blind_size"],
+        "hand": hero["hand"],
+        "table": hero["table"],
+        "time": hero["time"],
+        "day": hero["day"],
+        "month": hero["month"],
+        "year": hero["year"],
+        
+        # Community Cards
+        "flop": hero["community_cards"][0],
+        "turn": hero["community_cards"][1],
+        "river": hero["community_cards"][2],
+        
+        # Pot Data
+        "pot_flop": hero["pot_sizes"][0],
+        "pot_turn": hero["pot_sizes"][1],
+        "pot_river": hero["pot_sizes"][2],
+        "pot_showdown": hero["pot_sizes"][3],
+        
+        # Hero Data
+        "hero_id": hero["players"],
+        "hero_seat": hero["seats"],
+        "hero_ante": hero["antes"],
+        "hero_blinds_or_straddles": hero["blinds_or_straddles"],
+        "hero_starting_stack": hero["starting_stacks"],
+        "hero_position": hero["position"],
+        "hero_preflop": hero["preflop"],
+        "hero_flop": hero["flop"],
+        "hero_turn": hero["turn"],
+        "hero_river": hero["river"],
+        "hero_showdown": hero["showdown"],
+        
+        # Villain Data
+        "villain_id": villain["players"],
+        "villain_seat": villain["seats"],
+        "villain_ante": villain["antes"],
+        "villain_blinds_or_straddles": villain["blinds_or_straddles"],
+        "villain_starting_stack": villain["starting_stacks"],
+        "villain_position": villain["position"],
+        "villain_preflop": villain["preflop"],
+        "villain_flop": villain["flop"],
+        "villain_turn": villain["turn"],
+        "villain_river": villain["river"],
+        "villain_showdown": villain["showdown"],
+    }
+    
+    
+    return row
+
+
+    
     
 if __name__ == "__main__":
     
-    raw_actions = ['d dh p1 ????', 'd dh p2 ????', 'd dh p3 ????', 'd dh p4 ????', 'd dh p5 ????', 'd dh p6 ????', 'd dh p7 ????', 'd dh p8 ????', 'p3 f', 'p4 cc', 'p5 f', 'p6 cbr 1', 'p7 f', 'p8 cbr 2', 'p1 f', 'p2 f', 'p4 cc', 'p6 cc', 'd db 3s7h7c', 'p4 cc', 'p6 cc', 'p8 cbr 2.50', 'p4 f', 'p6 cc', 'd db 5h', 'p6 cc', 'p8 cbr 7', 'p6 cc', 'd db 4h', 'p6 cc', 'p8 cbr 1', 'p6 cbr 8', 'p8 cc', 'p6 sm 7d8c', 'p8 sm ????']
-    # raw_actisons = ['d dh p1 ????', 'd dh p2 ????', 'd dh p3 ????', 'd dh p4 ????', 'd dh p5 ????', 'd dh p6 ????', 'd dh p7 ????', 'd dh p8 ????', 'p3 f', 'p4 cc', 'p5 f', 'p6 f', 'p7 f', 'p8 cc', 'p1 cc', 'p2 cc', 'd db Jh4hAs', 'p1 cc', 'p2 cc', 'p4 cc', 'p8 cc', 'd db Qh', 'p1 cc', 'p2 cc', 'p4 cc', 'p8 cc', 'd db Qd', 'p1 cc', 'p2 cc', 'p4 cc', 'p8 cc', 'p1 sm Ks3c', 'p4 sm Ah8c', 'p2 sm ????', 'p8 sm ????']
-    blinds = [0.25, 0.50, 0, 0, 0, 0, 0, 0]
+    river_actions = [
+        "check",
+        "check"
+    ]
     
-    actions = parse_hand_actions(raw_actions, blinds)
-    
-    print(actions)
-    
-    # blinds = [0.25, 0.50, 0, 0, 0, 0]
-    
-    # r = identify_blinds(blinds)
-    
-    # print(r)
-    
+    print(check_river_action(river_actions))
     

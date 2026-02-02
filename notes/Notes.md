@@ -12,7 +12,7 @@ Main takeaway is that the data in our arrays correspond to the players in this w
 
 Example:
 
-Kevin, in seat 5, from position 3/small blind won this hand:
+Kevin, in seat 5, from position 3/UTG won this hand:
 
 blinds_or_straddles = [5, 10, 0 (Kev), 0, 0, 0]
 starting_stacks = [2094.90, 1957.50, 1177 (Kev), 1793.50, 1937.50, 1485]
