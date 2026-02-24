@@ -5,7 +5,7 @@ import ast, os, pprint
 # Constants
 
 # This determines which fields will be extracted from the hand for the player   
-PLAYER_FEATURES = ["players", "hand", "source", "bb_dollar", "table", "time", "day", "month", "year", "seats", "starting_stacks"]
+PLAYER_FEATURES = ["players", "hand", "source", "bb_dollar", "hand_player_count", "table", "time", "day", "month", "year", "seats", "starting_stacks"]
 PLAYER_FEATURE_RENAME_DICT = {"players": "player_id", "hand": "hand_id", "table": "table_name", "seats": "seat_number"}
 
 
@@ -55,6 +55,25 @@ def extract_info_from_filename(file_name: str) -> (str, float):
     
     return source, bb_dollar    
     
+
+def extract_player_position_from_action(action: str) -> int:
+    
+    player_position = int(action.split()[0][STRING_INDEX_FOR_POSITION:])
+    
+    return player_position
+
+
+def identify_player_id_from_action(action: str, players: list[str]) -> str:
+    """
+    From a given action, identify the player's position, and thus, their player ID
+    """
+    player_position = extract_player_position_from_action(action)
+    player_position_list_index = player_position - 1
+    player_id = players[player_position_list_index]
+    
+    return player_id
+
+
 
 
 
@@ -255,8 +274,8 @@ def create_player_action_dict(actions: list[str], players: list[str], stacks: li
     
     current_stacks = dict(zip(players, stacks))
 
-    
-    # keep track of all player actions at each street
+    # This is what we will return from the function
+    # Need to keep track of all player actions at each street
     player_action_dict = {
         player: {
             f"action_{street}": []
@@ -272,14 +291,17 @@ def create_player_action_dict(actions: list[str], players: list[str], stacks: li
     for player_id, blind, ante in zip(players, blind_bets, antes):
         current_street_actions[player_id] = blind
         
-        pot += ante
+        pot += ante # Only adding the ante to the pot here as we will add the blinds later.
+                    # Blinds will be added after all preflop action - prevents issue with blinds
+                    # being counted twice (once here, and again if a blind player bets preflop)
         
         current_stacks[player_id] -= (blind + ante)
         
         player_action_dict[player_id]["blinds"] = str(blind)
         player_action_dict[player_id]["antes"] = str(ante)
+
     
-    pot_sizes["pot_blind"] = pot + sum(blind_bets)
+    pot_sizes["pot_blind"] = pot + sum(blind_bets) # Include blind in record of pot size
     
     
     for action in actions:
@@ -288,10 +310,11 @@ def create_player_action_dict(actions: list[str], players: list[str], stacks: li
             hand_player_count += 1
             continue
         
+        
         # Increment street when "dealer deals board"
         elif DEAL_BOARD in action:
             
-            # Add all the bets from the previous street to the pot
+            # Add all the bets from the previous street to the pot - this will include the blinds for preflop
             pot += round(sum(list(current_street_actions.values())), 2)
                         
             pot_sizes[f"pot_{street}"] = pot
@@ -306,17 +329,18 @@ def create_player_action_dict(actions: list[str], players: list[str], stacks: li
             cards = action.split()[-1]
                         
             community_cards[f"cards_{street}"] = cards
+            
             continue
+        
         
         elif SHOW_MUCK in action and street == "river":
             # Signifies the end of the game
+            # The 'street == "river"' is required as error occurs when all in before river 
             street = "showdown"
     
     
-        # Identify the street and the current player
-        curr_player_position = int(action.split()[0][STRING_INDEX_FOR_POSITION:])
-        curr_player_position_list_index = curr_player_position - 1
-        curr_player_id = players[curr_player_position_list_index]
+        # Extract player ID
+        curr_player_id = identify_player_id_from_action(action, players)
 
 
         # Decifer player actions
@@ -324,6 +348,7 @@ def create_player_action_dict(actions: list[str], players: list[str], stacks: li
             # This will be a player folding
             player_action_dict[curr_player_id][f"action_{street}"].append("fold")
             continue
+        
         
         else:
             if BET in action:
@@ -415,6 +440,7 @@ def create_player_action_dict(actions: list[str], players: list[str], stacks: li
     
     player_action_dict["pot_sizes"] = pot_sizes  
     player_action_dict["community_cards"] = community_cards          
+    player_action_dict["hand_player_count"] = hand_player_count          
              
     return player_action_dict    
     
@@ -454,7 +480,7 @@ def get_player_features(position: int, hand_feature_set: dict):
     return player_features
    
        
-def get_active_player_features(hand_feature_set):
+def get_active_player_features(hand_feature_set: dict):
     """
     For a given hand, create a player feature dictionary for each active player.
     """
@@ -468,22 +494,24 @@ def get_active_player_features(hand_feature_set):
     blinds_or_straddles = hand_feature_set.get("blinds_or_straddles")
     antes = hand_feature_set.get("antes")
     
-    
+   
     action_dict = create_player_action_dict(actions, players, stacks, blinds_or_straddles, antes)
     
+    hand_feature_set["hand_player_count"] = action_dict.get("hand_player_count")
+       
     community_cards = action_dict.get('community_cards')
     pot_sizes = action_dict.get('pot_sizes')
     
     for i, player in enumerate(players):
 
         position = i + 1
-        actions = action_dict.get(player)
+        player_actions = action_dict.get(player)
         
-        if actions.get("action_showdown"): # Only include players who made it to showdown
+        if player_actions.get("action_showdown"): # Only include players who made it to showdown
                     
             player_features = get_player_features(position, hand_feature_set)
             
-            all_player_features = player_features | actions | community_cards | pot_sizes
+            all_player_features = player_features | player_actions | community_cards | pot_sizes
             
             rows.append(all_player_features)
         

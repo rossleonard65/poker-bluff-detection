@@ -1,16 +1,13 @@
 import json
 import os
-import re
 import pandas as pd
+from tqdm import tqdm
 
 from helpers import *
 
 
-RAW_PHH_FOLDER = r"C:\Users\rossl\Local Documents\College\Year 4\Final Year Project\2026-csc1108-bluff-detection\data\raw\handhq"
 ALL_SHOWDOWN_HANDS = r"C:\Users\rossl\Local Documents\College\Year 4\Final Year Project\2026-csc1108-bluff-detection\data\showdown"
-PLAYER_LEVEL_DATASET_PATH = r"C:\Users\rossl\Local Documents\College\Year 4\Final Year Project\2026-csc1108-bluff-detection\data\tabular\showdown\test_player_1.parquet"
-METRIC_DATASET_PATH = r"C:\Users\rossl\Local Documents\College\Year 4\Final Year Project\2026-csc1108-bluff-detection\data\tabular\showdown\metric.parquet"
-HAND_LEVEL_DATASET_PATH = r"C:\Users\rossl\Local Documents\College\Year 4\Final Year Project\2026-csc1108-bluff-detection\data\tabular\showdown\hand.parquet"
+PLAYER_LEVEL_DATASET_PATH = r"C:\Users\rossl\Local Documents\College\Year 4\Final Year Project\2026-csc1108-bluff-detection\data\tabular\showdown\player.parquet"
 
 
 
@@ -22,12 +19,14 @@ def construct_showdown_player_dataset():
 
     for file in os.listdir(ALL_SHOWDOWN_HANDS):
 
+        print(f"Processing file: {file}")
+        
         with open(f"{ALL_SHOWDOWN_HANDS}/{file}", "r") as f:
             content = json.load(f)
         
         source, bb_dollar = extract_info_from_filename(file)
         
-        for section, hands in content.items():
+        for section, hands in tqdm(content.items()):
             for hand in hands:
                 
                 hand_count += 1
@@ -77,8 +76,6 @@ def construct_showdown_player_dataset():
                 active_player_features_rows = get_active_player_features(hand_feature_set) # there will be one feature dictionary for each active player in the hand
 
                 player_level_dataset += active_player_features_rows
-        
-        break
         
                   
     print(f"Hand count: {hand_count}")
