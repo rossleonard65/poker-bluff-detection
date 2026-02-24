@@ -55,27 +55,7 @@ def construct_full_player_dataset():
                             hand_feature_set[key] = parse_maybe_list(value) # handles any lists that are actually embedded in a string
 
                     
-                    # parse hand actions first
-                    # identify which positions do which actions
-                    # then assign actions in the next loop
                     
-                    
-                    
-                    
-
-                    all_hand_actions = hand_feature_set.get("actions")
-                    all_player_ids = hand_feature_set.get("players")
-                    starting_stacks = hand_feature_set.get("starting_stacks")
-                    blinds_or_straddles = hand_feature_set.get("blinds_or_straddles")
-                    antes = hand_feature_set.get("antes")
-                    
-                    for i, player_tuple in enumerate(zip(all_player_ids, starting_stacks, blinds_or_straddles, antes)):
-                        
-                        position = i + 1
-                        player_id = player_tuple[0]
-                        stack = player_tuple[1]
-                        blind = player_tuple[2]
-                        ante = player_tuple[3]
                         
                         
                 

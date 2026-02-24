@@ -5,6 +5,8 @@ import pandas as pd
 
 from helpers import *
 
+from tqdm import tqdm
+
 
 PLAYER_LEVEL_DATASET_PATH = r"C:\Users\rossl\Local Documents\College\Year 4\Final Year Project\2026-csc1108-bluff-detection\data\tabular\showdown\player.parquet"
 HAND_LEVEL_DATASET_PATH = r"C:\Users\rossl\Local Documents\College\Year 4\Final Year Project\2026-csc1108-bluff-detection\data\tabular\showdown\hand.parquet"
@@ -20,7 +22,7 @@ def construct_showdown_hand_dataset():
     print(f"Size of player df: {len(player_df)}")
     
     print("Grouping players...")
-    grouped_players = player_df.groupby("hand")
+    grouped_players = player_df.groupby(["hand_id", "table_name", "source", "bb_dollar", "time", "day", "month", "year"])
     
     print(f"Number of hands: {len(grouped_players)}")
     
@@ -39,7 +41,7 @@ def construct_showdown_hand_dataset():
     """
 
     print("Processing hands...")
-    for hand in grouped_players:
+    for hand in tqdm(grouped_players):
         
         hand_counts = 0
         no_bet = 0
@@ -53,7 +55,7 @@ def construct_showdown_hand_dataset():
         if len(rows) == 2:
             # Head up
             
-            all_river_actions = rows["river"]
+            all_river_actions = rows["action_river"]
             
             # Need to filter out bet-raise hands, as we only want bet-call hands
             bet = False

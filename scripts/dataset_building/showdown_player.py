@@ -7,7 +7,7 @@ from helpers import *
 
 
 ALL_SHOWDOWN_HANDS = r"C:\Users\rossl\Local Documents\College\Year 4\Final Year Project\2026-csc1108-bluff-detection\data\showdown"
-PLAYER_LEVEL_DATASET_PATH = r"C:\Users\rossl\Local Documents\College\Year 4\Final Year Project\2026-csc1108-bluff-detection\data\tabular\showdown\player.parquet"
+PLAYER_LEVEL_DATASET_PATH = r"C:\Users\rossl\Local Documents\College\Year 4\Final Year Project\2026-csc1108-bluff-detection\data\tabular\showdown\new_test_player.parquet"
 
 
 
@@ -77,7 +77,8 @@ def construct_showdown_player_dataset():
 
                 player_level_dataset += active_player_features_rows
         
-                  
+        break
+
     print(f"Hand count: {hand_count}")
     print(f"Player count: {len(player_level_dataset)}")
     print(f"Saving Player-Level dataset to: '{PLAYER_LEVEL_DATASET_PATH}'")
@@ -85,7 +86,7 @@ def construct_showdown_player_dataset():
     df = pd.DataFrame(player_level_dataset)
     print(df.head())
     df.to_parquet(PLAYER_LEVEL_DATASET_PATH, index=False)
-    
+
 
  
 if __name__ == "__main__":

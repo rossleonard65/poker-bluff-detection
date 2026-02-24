@@ -301,7 +301,7 @@ def create_player_action_dict(actions: list[str], players: list[str], stacks: li
         player_action_dict[player_id]["antes"] = str(ante)
 
     
-    pot_sizes["pot_blind"] = pot + sum(blind_bets) # Include blind in record of pot size
+    pot_sizes["pot_at_preflop"] = pot + sum(blind_bets) # Include blind in record of pot size
     
     
     for action in actions:
@@ -314,21 +314,20 @@ def create_player_action_dict(actions: list[str], players: list[str], stacks: li
         # Increment street when "dealer deals board"
         elif DEAL_BOARD in action:
             
-            # Add all the bets from the previous street to the pot - this will include the blinds for preflop
-            pot += round(sum(list(current_street_actions.values())), 2)
-                        
-            pot_sizes[f"pot_{street}"] = pot
-            current_street_actions = {}     # Reset the actions for the next street
-            
             curr_street_index += 1
             street = STREETS[curr_street_index]
             current_action = "checks"
             current_bet = 0
             
+            # Add all the bets from the previous street to the pot - this will include the blinds for preflop
+            pot += round(sum(list(current_street_actions.values())), 2)      
+            pot_sizes[f"pot_at_{street}"] = pot
+            
             # Record new community card(s)
             cards = action.split()[-1]
-                        
             community_cards[f"cards_{street}"] = cards
+            
+            current_street_actions = {}     # Reset the actions for the next street
             
             continue
         
@@ -436,7 +435,7 @@ def create_player_action_dict(actions: list[str], players: list[str], stacks: li
     
     # The final increment from the river betting
     pot += round(sum(list(current_street_actions.values())), 2)
-    pot_sizes["pot_showdown"] = pot
+    pot_sizes["pot_at_showdown"] = pot
     
     player_action_dict["pot_sizes"] = pot_sizes  
     player_action_dict["community_cards"] = community_cards          
@@ -445,7 +444,7 @@ def create_player_action_dict(actions: list[str], players: list[str], stacks: li
     return player_action_dict    
     
     
-def get_player_features(position: int, hand_feature_set: dict):
+def get_basic_player_features(position: int, hand_feature_set: dict):
     """
     Takes a player's position and the hand data and extracts the player's information for that specific hand
     """
@@ -468,8 +467,11 @@ def get_player_features(position: int, hand_feature_set: dict):
             if type(feature_data) == list:
                 player_data = feature_data[index]
                 
-            else:
+            elif type(feature_data) == str:
                 player_data = feature_data.replace("'", "")
+            
+            else:
+                player_data = feature_data
             
             player_features[feature_name] = f"'{player_data}'"
             
@@ -477,6 +479,7 @@ def get_player_features(position: int, hand_feature_set: dict):
             # Most likely issue here is that the current feature is not documented in the given hand
             player_features[feature_name] = "Unknown" 
     
+   
     return player_features
    
        
@@ -509,7 +512,7 @@ def get_active_player_features(hand_feature_set: dict):
         
         if player_actions.get("action_showdown"): # Only include players who made it to showdown
                     
-            player_features = get_player_features(position, hand_feature_set)
+            player_features = get_basic_player_features(position, hand_feature_set)
             
             all_player_features = player_features | player_actions | community_cards | pot_sizes
             
@@ -530,7 +533,7 @@ def identify_aggressor(player_level_rows):
     
     for _, hand_data in player_level_rows.iterrows():
 
-        all_river_actions = hand_data["river"]
+        all_river_actions = hand_data["action_river"]
         
         for action in all_river_actions:
             if "bet" in action:
@@ -587,50 +590,53 @@ def convert_to_hand_data(player_level_rows):
 
         # Hand Data
         "source": hero["source"],
-        "stakes": hero["big_blind_size"],
-        "hand": hero["hand"],
-        "table": hero["table"],
+        "stakes": hero["bb_dollar"],
+        "hand": hero["hand_id"],
+        "table": hero["table_name"],
         "time": hero["time"],
         "day": hero["day"],
         "month": hero["month"],
         "year": hero["year"],
         
         # Community Cards
-        "flop": hero["community_cards"][0],
-        "turn": hero["community_cards"][1],
-        "river": hero["community_cards"][2],
+        "cards_flop": hero["cards_flop"],
+        "cards_turn": hero["cards_turn"],
+        "cards_river": hero["cards_river"],
         
         # Pot Data
-        "pot_flop": hero["pot_sizes"][0],
-        "pot_turn": hero["pot_sizes"][1],
-        "pot_river": hero["pot_sizes"][2],
-        "pot_showdown": hero["pot_sizes"][3],
+        "pot_at_preflop": hero["pot_at_preflop"],
+        "pot_at_flop": hero["pot_at_flop"],
+        "pot_at_turn": hero["pot_at_turn"],
+        "pot_at_river": hero["pot_at_river"],
+        "pot_at_showdown": hero["pot_at_showdown"],
         
         # Hero Data
-        "hero_id": hero["players"],
-        "hero_seat": hero["seats"],
+        "hero_id": hero["player_id"],
+        "hero_seat_number": hero["seat_number"],
         "hero_ante": hero["antes"],
-        "hero_blinds_or_straddles": hero["blinds_or_straddles"],
+        "hero_blinds_or_straddles": hero["blinds"],
         "hero_starting_stack": hero["starting_stacks"],
         "hero_position": hero["position"],
-        "hero_preflop": hero["preflop"],
-        "hero_flop": hero["flop"],
-        "hero_turn": hero["turn"],
-        "hero_river": hero["river"],
-        "hero_showdown": hero["showdown"],
+        
+        "hero_action_preflop": hero["action_preflop"],
+        "hero_action_flop": hero["action_flop"],
+        "hero_action_turn": hero["action_turn"],
+        "hero_action_river": hero["action_river"],
+        "hero_action_showdown": hero["action_showdown"],
         
         # Villain Data
-        "villain_id": villain["players"],
-        "villain_seat": villain["seats"],
+        "villain_id": villain["player_id"],
+        "villain_seat_number": villain["seat_number"],
         "villain_ante": villain["antes"],
-        "villain_blinds_or_straddles": villain["blinds_or_straddles"],
+        "villain_blinds_or_straddles": villain["blinds"],
         "villain_starting_stack": villain["starting_stacks"],
         "villain_position": villain["position"],
-        "villain_preflop": villain["preflop"],
-        "villain_flop": villain["flop"],
-        "villain_turn": villain["turn"],
-        "villain_river": villain["river"],
-        "villain_showdown": villain["showdown"],
+        
+        "villain_action_preflop": villain["action_preflop"],
+        "villain_action_flop": villain["action_flop"],
+        "villain_action_turn": villain["action_turn"],
+        "villain_action_river": villain["action_river"],
+        "villain_action_showdown": villain["action_showdown"],
     }
     
     
