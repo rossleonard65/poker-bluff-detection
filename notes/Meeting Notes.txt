@@ -1,0 +1,9 @@
+what type of NN should we use (3 layer as opposed to deep?)
+what is input /output layer
+which nodes are being used in the internal layer - testing to see which features jump out
+resize internal layer 
+
+how to represent the cards as features - how many nodes corespond to the feature
+
+need to document everything we do - go back and document how datasets were constructed
+explain why we done things - why data was constructed in certain way
