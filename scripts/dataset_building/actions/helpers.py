@@ -424,7 +424,7 @@ def preflop_actions(actions, players, stacks, blinds):
             if curr_player_id == player_in_bb:
                 if limp_pot:
                     # BB checking his action after we've had some limpers
-                    preflop_aggression_features[curr_player_id]["bb_check_preflop"] += 1
+                    preflop_aggression_features[curr_player_id]["bb_check_preflop"] = 1
 
                     # Do not increment Aggression Frequency counter for checks - subtract one here to counter original increment
                     preflop_aggression_features[curr_player_id][f"preflop_aggression_frequency_denominator"] -= 1
@@ -473,7 +473,7 @@ def preflop_actions(actions, players, stacks, blinds):
             
             # Check if the call puts the player all-in
             if round(player_stack[curr_player_id], 2) <= 0:
-                preflop_aggression_features[curr_player_id]["allin_preflop"] += 1
+                preflop_aggression_features[curr_player_id]["allin_preflop"] = 1
                 
             # Update bet tracker
             if limp_pot:
@@ -492,24 +492,24 @@ def preflop_actions(actions, players, stacks, blinds):
             # This should be folds
             if "blind" == last_action:
                 if steal_attempted:
-                    preflop_aggression_features[curr_player_id]["folded_to_steal"] += 1
+                    preflop_aggression_features[curr_player_id]["folded_to_steal"] = 1
                 
                 if aggressor != None:
-                    preflop_aggression_features[curr_player_id]["fold_to_open_preflop"] += 1
+                    preflop_aggression_features[curr_player_id]["fold_to_open_preflop"] = 1
                 else:
-                    preflop_aggression_features[curr_player_id]["fold_preflop"] += 1
+                    preflop_aggression_features[curr_player_id]["fold_preflop"] = 1
             
             elif "limp" == last_action:
-                preflop_aggression_features[curr_player_id]["limp_fold_preflop"] += 1
+                preflop_aggression_features[curr_player_id]["limp_fold_preflop"] = 1
                 
             elif "call" in last_action:
-                preflop_aggression_features[curr_player_id][f"fold_after_{last_action}_preflop"] += 1
+                preflop_aggression_features[curr_player_id][f"fold_after_{last_action}_preflop"] = 1
             
             else:
                 if int(last_action[0]) < 5:
-                    preflop_aggression_features[curr_player_id][f"fold_after_{last_action}ting_preflop"] += 1
+                    preflop_aggression_features[curr_player_id][f"fold_after_{last_action}ting_preflop"] = 1
                 else:
-                    preflop_aggression_features[curr_player_id][f"fold_after_5betting_plus_preflop"] += 1
+                    preflop_aggression_features[curr_player_id][f"fold_after_5betting_plus_preflop"] = 1
                     
                                 
             # Remove player from list of active players
@@ -668,7 +668,7 @@ def postflop_actions(actions: list[str], all_players: list[str], active_players:
             if current_aggressor == None:
                 
                 if c_bet_possible and curr_player_id == previous_aggressor:
-                    aggression_features[curr_player_id][f"checked_cbet_option_{street}"] += 1
+                    aggression_features[curr_player_id][f"checked_cbet_option_{street}"] = 1
                     c_bet_possible = False
                 
                 else:
@@ -687,7 +687,7 @@ def postflop_actions(actions: list[str], all_players: list[str], active_players:
             # Calls
             else:
                 if last_action == 'check':
-                    aggression_features[curr_player_id][f"check_call_{street}"] += 1
+                    aggression_features[curr_player_id][f"check_call_{street}"] = 1
                     
                     # Going to differentiate between check-calls and regular checks
                     aggression_features[curr_player_id][f"check_{street}"] = 0
@@ -708,22 +708,22 @@ def postflop_actions(actions: list[str], all_players: list[str], active_players:
                 
                 # Check if the call puts the player all-in
                 if round(player_stack[curr_player_id], 2) <= 0:
-                    aggression_features[curr_player_id][f"allin_{street}"] += 1
+                    aggression_features[curr_player_id][f"allin_{street}"] = 1
 
             
         else:
             
             if c_bet_occured and current_bet_type == 1:
-                aggression_features[curr_player_id][f"fold_to_cbet_{street}"] += 1
+                aggression_features[curr_player_id][f"fold_to_cbet_{street}"] = 1
             
             elif donk_bet_occured and current_bet_type == 1:
-                aggression_features[curr_player_id][f"fold_to_donk_bet_{street}"] += 1
+                aggression_features[curr_player_id][f"fold_to_donk_bet_{street}"] = 1
             
             elif last_action is not None and "bet" in last_action and curr_player_id != current_aggressor:
-                aggression_features[curr_player_id][f"fold_to_raise_{street}"] += 1
+                aggression_features[curr_player_id][f"fold_to_raise_{street}"] = 1
                                 
             else:
-                aggression_features[curr_player_id][f"fold_{street}"] += 1
+                aggression_features[curr_player_id][f"fold_{street}"] = 1
             
             
             active_players.remove(curr_player_id)
