@@ -350,7 +350,7 @@ def preflop_actions(actions, players, stacks, blinds):
         if steal_attempted and already_invested > 0 and last_action == "blind":
             preflop_aggression_features[curr_player_id]["faced_attempt_to_steal"] += 1
         
-        elif "bet" in last_action and curr_player_id != aggressor:
+        if "bet" in last_action and curr_player_id != aggressor:
             # In this case, the player will have been raised after previously betting
             if current_bet_type < 5:
                 preflop_aggression_features[curr_player_id][f"faced_{current_bet_type}bet_preflop"] += 1
