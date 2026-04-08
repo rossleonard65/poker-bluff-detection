@@ -120,7 +120,7 @@ def split_actions_into_streets(actions):
             
             continue
         
-        elif SHOW_MUCK in action:
+        elif SHOW_MUCK in action and street == "river":
             # Record the showdown hands
             street_actions['showdown'].append(action) 
 
