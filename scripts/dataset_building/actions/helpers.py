@@ -215,6 +215,7 @@ def process_all_actions(actions, players, stacks, blinds, antes):
                     
         players_per_street[street] = active_players
 
+
     # Record which players went to which street
     for street, players_in_street in players_per_street.items():
         for player_id in players:
@@ -232,6 +233,12 @@ def process_all_actions(actions, players, stacks, blinds, antes):
     for player, stats in showdown_stats.items():
         player_stats.setdefault(player, {}).update(stats)
         
+        # Aggregate Aggression Frequency Counters
+        player_stats[player]["aggression_frequency_numerator"] = player_stats[player]["preflop_aggression_frequency_numerator"] + player_stats[player]["flop_aggression_frequency_numerator"] + player_stats[player]["turn_aggression_frequency_numerator"] + player_stats[player]["river_aggression_frequency_numerator"]
+        player_stats[player]["aggression_frequency_denominator"] = player_stats[player]["preflop_aggression_frequency_denominator"] + player_stats[player]["flop_aggression_frequency_denominator"] + player_stats[player]["turn_aggression_frequency_denominator"] + player_stats[player]["river_aggression_frequency_denominator"]
+    
+        
+        
     return player_stats
 
 
@@ -245,6 +252,9 @@ def preflop_actions(actions, players, stacks, blinds):
         player_id: {
             "total_hands": 1,
             "vpip_counter": 0,
+            
+            "preflop_aggression_frequency_numerator": 0,
+            "preflop_aggression_frequency_denominator": 0,
             
             "fold_preflop": 0,
             "fold_to_open_preflop": 0,
@@ -347,10 +357,12 @@ def preflop_actions(actions, players, stacks, blinds):
                 preflop_aggression_features[curr_player_id][f"faced_{current_bet_type}bet_preflop"] += 1
             else:
                 preflop_aggression_features[curr_player_id][f"faced_5bet_plus_preflop"] += 1
-                
         
         elif aggressor != None and curr_player_id != aggressor and current_bet_type == 2:
             preflop_aggression_features[curr_player_id][f"faced_2bet_preflop"] += 1
+            
+        # Track Aggression Frequency Denominator
+        preflop_aggression_features[curr_player_id][f"preflop_aggression_frequency_denominator"] += 1
         
         
         if BET in action:
@@ -397,6 +409,7 @@ def preflop_actions(actions, players, stacks, blinds):
 
             # Record VPIP counter
             preflop_aggression_features[curr_player_id][f"vpip_counter"] = 1
+            preflop_aggression_features[curr_player_id][f"preflop_aggression_frequency_numerator"] += 1
             
             current_bet_type = new_bet_type 
             aggressor = curr_player_id
@@ -413,6 +426,9 @@ def preflop_actions(actions, players, stacks, blinds):
                 if limp_pot:
                     # BB checking his action after we've had some limpers
                     preflop_aggression_features[curr_player_id]["bb_check_preflop"] += 1
+
+                    # Do not increment Aggression Frequency counter for checks - subtract one here to counter original increment
+                    preflop_aggression_features[curr_player_id][f"preflop_aggression_frequency_denominator"] -= 1
                     continue
                 
                 elif current_bet_type == 2:
@@ -507,7 +523,10 @@ def preflop_actions(actions, players, stacks, blinds):
 def postflop_actions(actions: list[str], all_players: list[str], active_players: list[str], player_stack: dict, previous_aggressor: None, street: str):
     
     aggression_features = {
-        player_id: {            
+        player_id: {
+            f"{street}_aggression_frequency_numerator": 0,
+            f"{street}_aggression_frequency_denominator": 0,
+            
             f"fold_{street}": 0,
             f"fold_to_cbet_{street}": 0,
             f"fold_to_raise_{street}": 0,
@@ -583,8 +602,10 @@ def postflop_actions(actions: list[str], all_players: list[str], active_players:
         elif donk_bet_possible and curr_player_id != previous_aggressor:
             aggression_features[curr_player_id][f"option_to_donk_bet_{street}"] += 1
             
+        # Track Aggression Frequency Denominator
+        aggression_features[curr_player_id][f"{street}_aggression_frequency_denominator"] += 1
+            
         
-
         if BET in action:
             
             new_bet_type = current_bet_type + 1
@@ -631,6 +652,9 @@ def postflop_actions(actions: list[str], all_players: list[str], active_players:
             else:
                 aggression_features[curr_player_id][f"raise_{street}"] += 1
                 
+            # Increment Aggression Frequency Counter
+            aggression_features[curr_player_id][f"{street}_aggression_frequency_numerator"] += 1
+            
             
             current_bet_type = new_bet_type 
             current_aggressor = curr_player_id
@@ -656,6 +680,9 @@ def postflop_actions(actions: list[str], all_players: list[str], active_players:
                     "bet_type": 'check',
                     "size": 0   
                 }
+                
+                # Do not increment Aggression Frequency counter for checks - subtract one here to counter original increment
+                aggression_features[curr_player_id][f"{street}_aggression_frequency_denominator"] -= 1
                 
                 
             # Calls
@@ -738,13 +765,11 @@ def showdown_actions(actions: list[str], players: list[str], community_cards):
         player_position = int(player[STRING_INDEX_FOR_POSITION:])
         player_id = players[player_position - 1]
         
-        
-        # Increment Showdown counter
-        showdown_stats[player_id]["went_to_showdown"] += 1
-        
-        # Parse hand strength to find winner
         if "?" in hole_str:
             continue
+        
+        # Increment Showdown counter
+        showdown_stats[player_id]["went_to_showdown"] = 1
         
         hole_cards = [
             Card.new(hole_str[i:i+2])
@@ -763,10 +788,10 @@ def showdown_actions(actions: list[str], players: list[str], community_cards):
 
     if len(winners) > 1:
         for winner in winners:
-            showdown_stats[winner]["split_pot_at_showdown"] += 1
+            showdown_stats[winner]["split_pot_at_showdown"] = 1
     
     else:
-        showdown_stats[winners[0]]["won_at_showdown"] += 1
+        showdown_stats[winners[0]]["won_at_showdown"] = 1
             
     
     return showdown_stats
@@ -985,21 +1010,21 @@ def main():
     hf = {
         "variant": 'NT',
         "ante_trimming_status": False,
-        "antes": [2.50, 2.50, 2.50, 2.50],
-        "blinds_or_straddles": [5, 10, 0, 0],
-        "min_bet": 10,
-        "starting_stacks": [1730.50, 1702.50, 1127.50, 2264.40],
-        "actions": ['d dh p1 ????', 'd dh p2 ????', 'd dh p3 ????', 'd dh p4 ????', 'p3 f', 'p4 cbr 50', 'p1 cbr 180', 'p2 f', 'p4 cbr 450', 'p1 cc', 'd db 3d3hTc', 'p1 cbr 455', 'p4 cbr 910', 'p1 cc', 'd db 2h', 'p1 cbr 10', 'p4 cc', 'd db 6s', 'p1 cc', 'p4 cbr 10', 'p1 cbr 891.9', 'p4 cc', 'p1 sm ThTs', 'p4 sm ????'],
-        "venue": 'Absolute Poker',
-        "time": '00:24:10',
+        "antes": [0, 0],
+        "blinds_or_straddles": [0.25, 0.50],
+        "min_bet": 0.50,
+        "starting_stacks": [14.55, 23.30],
+        "actions": ['d dh p1 ????', 'd dh p2 ????', 'p2 cbr 1.50', 'p1 cbr 14.55', 'p2 cc', 'p1 sm ????', 'p2 sm ????', 'd db 8c8d5s', 'p1 sm ????', 'p2 sm ????', 'd db Ac', 'p1 sm ????', 'p2 sm ????', 'd db 9c', 'p1 sm KcJs', 'p2 sm Jh5h'],
+        "venue": 'PokerStars',
+        "time": "00:59:48",
         "day": 1,
         "month": 7,
         "year": 2009,
-        "hand": 3017327946,
-        "seats": [1, 2, 3, 4],
-        "table": 'CLEO AVE',
-        "players": ['sb', 'bb', 'utg', 'd'],
-        "winnings": [0, 0, 0, 0],
+        "hand": 59940193164,
+        "seats": [1, 2],
+        "seat_count": 2,
+        "table": '9Puy2HWN1RQe5SSjq162gA',
+        "players": ['Fp/oksNpipCrD2MJ2pH20g', 'tDV+zhxH9+3DkJDzoTERyg'],
         "currency_symbol": '$',
         "time_zone_abbreviation": 'ET'
     }
@@ -1007,14 +1032,17 @@ def main():
     actions = hf.get("actions")
     
     street_actions, community_cards = split_actions_into_streets(actions)
-    players = hf.get("players")
-    stacks = hf.get("starting_stacks")
-    blinds = hf.get("blinds_or_straddles")
-    antes = hf.get("antes")
     
-    all_hand_stats = process_all_actions(actions, players, stacks, blinds, antes)
+    print(street_actions.get("showdown"))
     
-    pprint.pprint(all_hand_stats)
+    # players = hf.get("players")
+    # stacks = hf.get("starting_stacks")
+    # blinds = hf.get("blinds_or_straddles")
+    # antes = hf.get("antes")
+    
+    # all_hand_stats = process_all_actions(actions, players, stacks, blinds, antes)
+    
+    # pprint.pprint(all_hand_stats)
     
         
         

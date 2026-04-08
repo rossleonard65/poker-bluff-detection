@@ -2,6 +2,7 @@ import os
 import sys
 import pandas as pd
 import numpy as np
+import pyarrow.parquet as pq
 
 from helpers import *
 
@@ -21,16 +22,29 @@ def safe_rate(numerator: pd.Series, denominator: pd.Series) -> pd.Series:
 
 
 def load_and_aggregate(actions_file_path):
-        
-    df = pd.read_parquet(actions_file_path)
     
-    # Sum all count columns per player
-    # This is the core aggregation - collapse all hands into one row per player
-    stat_columns = [c for c in df.columns if c not in ("player_id", "timestamp")]
-    aggregated = df.groupby("player_id")[stat_columns].sum().reset_index()
+    parquet_file = pq.ParquetFile(actions_file_path)
+    
+    stat_columns = None
+    aggregated = None
 
+    for batch in parquet_file.iter_batches(batch_size=100_000):
+        chunk = batch.to_pandas()
+
+        if stat_columns is None:
+            stat_columns = [c for c in chunk.columns if c not in ("player_id", "timestamp")]
+
+        chunk_agg = chunk.groupby("player_id")[stat_columns].sum()
+
+        if aggregated is None:
+            aggregated = chunk_agg
+        else:
+            # Add the chunk's counts to the running total
+            aggregated = aggregated.add(chunk_agg, fill_value=0)
+
+    aggregated = aggregated.reset_index()
     print(f"Unique players: {len(aggregated):,}")
-
+    
     return aggregated
     
 
@@ -41,16 +55,17 @@ def compute_metrics(df: pd.DataFrame) -> pd.DataFrame:
     m = df.copy()
 
     # --- Preflop ---
-    m["VPIP"]           = safe_rate(m["vpip_counter"],         m["total_hands"])
-    m["PFR"]            = safe_rate(m["2bet_preflop"],         m["total_hands"])
-    m["3bet_pct"]       = safe_rate(m["3bet_preflop"],         m["faced_2bet_preflop"])
-    m["4bet_pct"]       = safe_rate(m["4bet_preflop"],         m["faced_3bet_preflop"])
-    m["fold_to_3bet"]   = safe_rate(m["fold_after_2betting_preflop"], m["faced_3bet_preflop"])
-    m["fold_to_4bet"]   = safe_rate(m["fold_after_3betting_preflop"], m["faced_4bet_preflop"])
-    m["steal_pct"]      = safe_rate(m["attempted_steal"],      m["total_hands"])
-    m["fold_to_steal"]  = safe_rate(m["folded_to_steal"],      m["faced_attempt_to_steal"])
-    m["limp_pct"]       = safe_rate(m["limp_preflop"],         m["total_hands"])
-    m["bb_defend_pct"]  = safe_rate(m["defended_bb_preflop"],  m["option_to_defend_bb_preflop"])
+    m["VPIP"]           = safe_rate(m["vpip_counter"],                          m["total_hands"])
+    m["PFR"]            = safe_rate(m["2bet_preflop"],                          m["total_hands"])
+    m["AF"]             = safe_rate(m["aggression_frequency_numerator"],        m["aggression_frequency_denominator"])
+    m["3bet_pct"]       = safe_rate(m["3bet_preflop"],                          m["faced_2bet_preflop"])
+    m["4bet_pct"]       = safe_rate(m["4bet_preflop"],                          m["faced_3bet_preflop"])
+    m["fold_to_3bet"]   = safe_rate(m["fold_after_2betting_preflop"],           m["faced_3bet_preflop"])
+    m["fold_to_4bet"]   = safe_rate(m["fold_after_3betting_preflop"],           m["faced_4bet_preflop"])
+    m["steal_pct"]      = safe_rate(m["attempted_steal"],                       m["total_hands"])
+    m["fold_to_steal"]  = safe_rate(m["folded_to_steal"],                       m["faced_attempt_to_steal"])
+    m["limp_pct"]       = safe_rate(m["limp_preflop"],                          m["total_hands"])
+    m["bb_defend_pct"]  = safe_rate(m["defended_bb_preflop"],                   m["option_to_defend_bb_preflop"])
 
     # --- Flop ---
     m["cbet_flop_pct"]          = safe_rate(m["c_bet_flop"],           m["option_to_cbet_flop"])
@@ -83,17 +98,20 @@ def main():
 
     for actions_file in os.listdir(ACTIONS_FOLDER_PATH):
         
+        print(f"File: {actions_file}")
+        
         full_path = os.path.join(ACTIONS_FOLDER_PATH, actions_file)
         
         aggregated = load_and_aggregate(full_path)
+    
         metrics = compute_metrics(aggregated)
         
         output_path = os.path.join(METRICS_OUTPUT_PATH, actions_file)
         
         metrics.to_parquet(output_path, index=False)
         
-        print(f"\nWritten player metrics to {output_path}")
-        print(f"Columns: {list(metrics.columns)}")
+        print(f"Written player metrics to {output_path}\n")
+        # print(f"Columns: {list(metrics.columns)}\n")
 
     return
 
