@@ -136,7 +136,7 @@ def check_for_steal(players, curr_player_id):
     """
         Check if a given player is in the Dealer or Cut Off position
     """
-    if curr_player_id in players[-2:]:
+    if len(players) >= 4 and curr_player_id in players[-2:]:
         return True
 
     else:
