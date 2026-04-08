@@ -15,6 +15,9 @@ BATCH_SIZE = 50000
 
 STAT_COLUMNS = [
     "total_hands", "vpip_counter",
+    "aggression_frequency_numerator", "aggression_frequency_denominator",
+    "preflop_aggression_frequency_numerator", "flop_aggression_frequency_numerator", "turn_aggression_frequency_numerator", "river_aggression_frequency_numerator",
+    "preflop_aggression_frequency_denominator", "flop_aggression_frequency_denominator", "turn_aggression_frequency_denominator", "river_aggression_frequency_denominator",   
     "fold_preflop", "fold_to_open_preflop",
     "fold_after_2betting_preflop", "fold_after_calling_2bet_preflop",
     "fold_after_3betting_preflop", "fold_after_calling_3bet_preflop",
@@ -51,8 +54,9 @@ STAT_COLUMNS = [
     "bet_river", "c_bet_river", "option_to_cbet_river",
     "donk_bet_river", "option_to_donk_bet_river",
     "raise_river", "check_raise_river", "allin_river",
-    "went_to_showdown", "split_pot_at_showdown", "won_at_showdown",
+    "went_to_showdown", "split_pot_at_showdown", "won_at_showdown"
 ]
+print(f"Columns needed: {len(STAT_COLUMNS)+2}")
 
 PARQUET_SCHEMA = pa.schema([
     pa.field("player_id", pa.string()),
@@ -114,6 +118,7 @@ def process_folder(folder):
         hand_blocks = HAND_BLOCK_PATTERN.split(content)[1:]
 
         for hand in hand_blocks:
+            
             features = hand.split("\n")
             hand_feature_set = {}
 
@@ -131,29 +136,35 @@ def process_folder(folder):
             blinds_or_straddles = hand_feature_set.get("blinds_or_straddles")
             antes = hand_feature_set.get("antes")
 
-            all_stats = process_all_actions(actions, players, stacks, blinds_or_straddles, antes)
+            try:
+                all_stats = process_all_actions(actions, players, stacks, blinds_or_straddles, antes)
 
-            day = hand_feature_set.get("day")
-            month = hand_feature_set.get("month")
-            year = hand_feature_set.get("year")
-            time = hand_feature_set.get("time")
-            time_tokens = time.split(":")
-            timestamp = datetime(int(year), int(month), int(day), int(time_tokens[0]), int(time_tokens[1]), int(time_tokens[2]))
+                day = hand_feature_set.get("day")
+                month = hand_feature_set.get("month")
+                year = hand_feature_set.get("year")
+                time = hand_feature_set.get("time")
+                time_tokens = time.split(":")
+                timestamp = datetime(int(year), int(month), int(day), int(time_tokens[0]), int(time_tokens[1]), int(time_tokens[2]))
 
-            for player_id, stats in all_stats.items():
-                row = {
-                    "player_id": player_id,
-                    "timestamp": timestamp,
-                }
-                row.update(stats)
-                batch.append(row)
+                for player_id, stats in all_stats.items():
+                    row = {
+                        "player_id": player_id,
+                        "timestamp": timestamp,
+                    }
+                    row.update(stats)
+                    batch.append(row)
 
-            if len(batch) >= BATCH_SIZE:
-                writer = flush_batch(batch, writer, output_path)
-                total_rows += len(batch)
-                print(f"[{os.getpid()}] {folder}: flushed {total_rows} rows")
-                batch = []
+                if len(batch) >= BATCH_SIZE:
+                    writer = flush_batch(batch, writer, output_path)
+                    total_rows += len(batch)
+                    print(f"[{os.getpid()}] {folder}: flushed {total_rows} rows")
+                    batch = []
 
+            except Exception as e:
+                hand_id = hand_feature_set.get("hand")
+                print(f"Error processing hand: {hand_id}, from file: {phh_file}, with error: {e}")
+                
+            
     if batch:
         writer = flush_batch(batch, writer, output_path)
         total_rows += len(batch)
@@ -168,7 +179,9 @@ def construct_full_player_dataset():
     os.makedirs(ACTIONS_FOLDER_PATH, exist_ok=True)
 
     folders = [f for f in os.listdir(RAW_PHH_FOLDER)
-               if os.path.isdir(os.path.join(RAW_PHH_FOLDER, f))]
+               if os.path.isdir(os.path.join(RAW_PHH_FOLDER, f))
+               and "PTY" in f]
+    print(f"Folders to process: {len(folders)}")
     
     n_workers = min(cpu_count(), len(folders))
     print(f"Processing {len(folders)} folders across {n_workers} workers")
