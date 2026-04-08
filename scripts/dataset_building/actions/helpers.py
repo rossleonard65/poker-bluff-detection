@@ -238,7 +238,6 @@ def process_all_actions(actions, players, stacks, blinds, antes):
         player_stats[player]["aggression_frequency_denominator"] = player_stats[player]["preflop_aggression_frequency_denominator"] + player_stats[player]["flop_aggression_frequency_denominator"] + player_stats[player]["turn_aggression_frequency_denominator"] + player_stats[player]["river_aggression_frequency_denominator"]
     
         
-        
     return player_stats
 
 
@@ -386,7 +385,7 @@ def preflop_actions(actions, players, stacks, blinds):
             
             # Check if the bet puts the player all-in
             if round(player_stack[curr_player_id], 2) <= 0:
-                preflop_aggression_features[curr_player_id]["allin_preflop"] += 1
+                preflop_aggression_features[curr_player_id]["allin_preflop"] = 1
             
             
             if last_action == "limp":
@@ -735,7 +734,7 @@ def postflop_actions(actions: list[str], all_players: list[str], active_players:
 
 def showdown_actions(actions: list[str], players: list[str], community_cards):
 
-    # Update Showdown Statistics
+    # Showdown Statistics
     showdown_stats = {
         player_id: {
             "went_to_showdown": 0,
@@ -745,13 +744,13 @@ def showdown_actions(actions: list[str], players: list[str], community_cards):
         for player_id in players
     }
     
-        
     if len(actions) == 0 or len(community_cards) == 0:
         return showdown_stats
 
-    
+    # Initiate Poker Hand Evaluator
     evaluator = Evaluator()
 
+    # Format community cards as required by Evaluator
     new_community_cards = [
         Card.new(community_cards[i:i+2])
         for i in range(0, len(community_cards), 2)
@@ -765,11 +764,12 @@ def showdown_actions(actions: list[str], players: list[str], community_cards):
         player_position = int(player[STRING_INDEX_FOR_POSITION:])
         player_id = players[player_position - 1]
         
+        # Record Showdown count
+        showdown_stats[player_id]["went_to_showdown"] = 1
+        
+        # Skip hand if player mucks
         if "?" in hole_str:
             continue
-        
-        # Increment Showdown counter
-        showdown_stats[player_id]["went_to_showdown"] = 1
         
         hole_cards = [
             Card.new(hole_str[i:i+2])
@@ -1035,14 +1035,14 @@ def main():
     
     print(street_actions.get("showdown"))
     
-    # players = hf.get("players")
-    # stacks = hf.get("starting_stacks")
-    # blinds = hf.get("blinds_or_straddles")
-    # antes = hf.get("antes")
+    players = hf.get("players")
+    stacks = hf.get("starting_stacks")
+    blinds = hf.get("blinds_or_straddles")
+    antes = hf.get("antes")
     
-    # all_hand_stats = process_all_actions(actions, players, stacks, blinds, antes)
+    showdown_stats = showdown_actions(street_actions.get("showdown"), players, community_cards)
     
-    # pprint.pprint(all_hand_stats)
+    pprint.pprint(showdown_stats)
     
         
         
