@@ -213,8 +213,7 @@ def construct_full_player_dataset():
     os.makedirs(ACTIONS_FOLDER_PATH, exist_ok=True)
 
     folders = [f for f in os.listdir(RAW_PHH_FOLDER)
-               if os.path.isdir(os.path.join(RAW_PHH_FOLDER, f))
-               and "PTY" not in f]
+               if os.path.isdir(os.path.join(RAW_PHH_FOLDER, f))]
     print(f"Folders to process: {len(folders)}")
 
     # Process folders sequentially - parallelism now happens within each folder
