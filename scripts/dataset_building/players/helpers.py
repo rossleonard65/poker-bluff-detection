@@ -142,12 +142,20 @@ def split_actions_into_streets(actions):
 
 def check_for_steal(players, curr_player_id):
     """
-        Check if a given player is in the Dealer or Cut Off position
+    Check if a given player is eligible to attempt to steal the blinds
     """
-    if len(players) >= 4 and curr_player_id in players[-2:]:
-        return True
+    if len(players) >= 7:
+        # For larger tables, allow Cut off and Dealer
+        if curr_player_id in players[-2:]:
+            return True
 
+    elif len(players) >= 5:
+        # For mid size tables, only allow Dealer
+        if curr_player_id == players[-1]:
+            return True
+        
     else:
+        # For small tables, do not allow anyone
         return False
 
 
@@ -209,7 +217,6 @@ def process_all_actions(actions, all_players, stacks, blinds, antes):
     
     
     # Record what players we have per street
-
     if all_in_preflop:
         players_seeing_flop = []
     else:
@@ -245,10 +252,6 @@ def process_all_actions(actions, all_players, stacks, blinds, antes):
                 players_per_street[next_street] = []
             else:
                 players_per_street[next_street] = active_players.copy()
-
-
-    pprint.pprint(players_per_street)
-    
     
     # Record which players went to which street
     for street, players_in_street in players_per_street.items():
@@ -330,6 +333,7 @@ def preflop_actions(actions, players, stacks, blinds):
             "call_4bet_preflop": 0,
             "call_5bet_plus_preflop": 0,
             
+            "option_to_attempt_steal": 0,
             "attempted_steal": 0,
             "folded_to_steal": 0,
             "faced_attempt_to_steal": 0,
@@ -389,8 +393,11 @@ def preflop_actions(actions, players, stacks, blinds):
             preflop_aggression_features[curr_player_id]["option_to_defend_bb_preflop"] += 1
             protect_bb_possible = False
         
+        if steal_possible and check_for_steal(players, curr_player_id):
+            preflop_aggression_features[curr_player_id]["option_to_attempt_steal"] = 1
+            
         if steal_attempted and already_invested > 0 and last_action == "blind":
-            preflop_aggression_features[curr_player_id]["faced_attempt_to_steal"] += 1
+            preflop_aggression_features[curr_player_id]["faced_attempt_to_steal"] = 1
         
         if "bet" in last_action and curr_player_id != aggressor:
             # In this case, the player will have been raised after previously betting
@@ -1108,7 +1115,7 @@ def main():
         "time_zone_abbreviation": 'ET'
     }
     """
-    
+    """
     hf = {
     "variant": 'NT',
     "ante_trimming_status": False,
@@ -1129,6 +1136,27 @@ def main():
     "currency_symbol": '$',
     "time_zone_abbreviation": 'ET',
     }
+    """
+    hf = {
+        "variant": 'NT',
+        "ante_trimming_status": False,
+        "antes": [2.50, 2.50, 2.50, 2.50, 2.50, 2.50],
+        "blinds_or_straddles": [5, 10, 0, 0, 0, 0],
+        "min_bet": 10,
+        "starting_stacks": [1492.50, 2107.40, 1960, 1146, 1762.50, 1980],
+        "actions": ['d dh p1 ????', 'd dh p2 ????', 'd dh p3 ????', 'd dh p4 ????', 'd dh p5 ????', 'd dh p6 ????', 'p3 f', 'p4 f', 'p5 f', 'p6 cbr 25', 'p1 cc', 'p2 cc', 'd db Kc7s4h', 'p1 cc', 'p2 cc',  'p6 cbr 40', 'p1 f', 'p2 f'],
+        "venue": 'Absolute Poker',
+        "time": '00:02:58',
+        "day": 1,
+        "month": 7,
+        "year": 2009,
+        "hand": 3017254774,
+        "seats": [2, 3, 4, 5, 6, 1],
+        "table": 'CLEO AVE',
+        "players": ['XrM1XlN29RxmLx3oZHhG0w', 'X+u4T/E5ANkyZLKm1YjqwQ', 'wyXD1O26Buq3VWHAij37Jg', '3wT3m+GDGtVWU1KR2MWJ1Q', '/P+7Z0P/b7YiK60FW9dRAQ', 'eXXdS46B0E4apgZgp7gHFw'],
+        "currency_symbol": '$',
+        "time_zone_abbreviation": 'ET',
+    }
 
     actions = hf.get("actions")
     
@@ -1144,7 +1172,7 @@ def main():
     for player, stats in player_stats.items():
         print(player, players.index(player)+1)
         for key, value in stats.items():
-            if "saw" in key or "preflop" in key or "showdown" in key:
+            if "steal" in key :
                 print(key, value)
                 
         print()

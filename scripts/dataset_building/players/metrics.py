@@ -62,7 +62,7 @@ def compute_metrics(df: pd.DataFrame) -> pd.DataFrame:
     m["4bet_pct"]               = safe_rate(m["4bet_preflop"],                    m["faced_3bet_preflop"])
     m["fold_to_3bet"]           = safe_rate(m["fold_after_2betting_preflop"],     m["faced_3bet_preflop"])
     m["fold_to_4bet"]           = safe_rate(m["fold_after_3betting_preflop"],     m["faced_4bet_preflop"])
-    m["steal_pct"]              = safe_rate(m["attempted_steal"],                 m["total_hands"])
+    m["steal_pct"]              = safe_rate(m["attempted_steal"],                 m["option_to_attempt_steal"])
     m["fold_to_steal"]          = safe_rate(m["folded_to_steal"],                 m["faced_attempt_to_steal"])
     m["limp_pct"]               = safe_rate(m["limp_preflop"],                    m["total_hands"])
     m["bb_defend_pct"]          = safe_rate(m["defended_bb_preflop"],             m["option_to_defend_bb_preflop"])

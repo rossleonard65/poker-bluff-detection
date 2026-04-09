@@ -30,7 +30,7 @@ STAT_COLUMNS = [
     "defended_bb_preflop", "option_to_defend_bb_preflop",
     "call_2bet_preflop", "call_3bet_preflop",
     "call_4bet_preflop", "call_5bet_plus_preflop",
-    "attempted_steal", "folded_to_steal", "faced_attempt_to_steal",
+    "option_to_attempt_steal", "attempted_steal", "folded_to_steal", "faced_attempt_to_steal",
     "2bet_preflop", "3bet_preflop", "4bet_preflop",
     "5bet_plus_preflop", "allin_preflop",
     "saw_flop",
@@ -54,9 +54,8 @@ STAT_COLUMNS = [
     "bet_river", "c_bet_river", "option_to_cbet_river",
     "donk_bet_river", "option_to_donk_bet_river",
     "raise_river", "check_raise_river", "allin_river",
-    "went_to_showdown", "split_pot_at_showdown", "won_at_showdown"
+    "went_to_showdown", "split_pot_at_showdown", "won_at_showdown", "total_hands_won"
 ]
-print(f"Columns needed: {len(STAT_COLUMNS)+2}")
 
 PARQUET_SCHEMA = pa.schema([
     pa.field("player_id", pa.string()),
