@@ -197,23 +197,35 @@ def process_all_actions(actions, all_players, stacks, blinds, antes):
     # Prepare stacks
     stacks = remove_blinds_antes_from_stacks(stacks, blinds, antes)
     
-    # Split actions into streets and extract community cards
+    # Split actions into streets and extract community cards. Also record if we are all in Preflop (no more actions post flop)
     street_actions, community_cards, all_in_preflop = split_actions_into_streets(actions)
     
     # Preflop Actions
     preflop_action_list = street_actions.get("preflop")
     preflop_stats, aggressor, player_stack_dict, active_players, all_in_preflop_players = preflop_actions(preflop_action_list, all_players, stacks, blinds)
-    
+
     # Initialise player stats dictionary
     player_stats = {p: dict(s) for p, s in preflop_stats.items()}
     
+    
     # Record what players we have per street
-    players_per_street = {}
-    # Also record post flop all in players - necessary for later "seen street" checking
-    players_all_in = []
+
+    if all_in_preflop:
+        players_seeing_flop = []
+    else:
+        players_seeing_flop = [
+            player_id
+            for player_id in active_players
+            if player_id not in all_in_preflop_players
+        ]
+    
+    players_per_street = {
+        "flop": players_seeing_flop
+    }
     
     # Parse remaining streets
-    for street in ["flop", "turn", "river"]:
+    post_flop_streets = ["flop", "turn", "river"]
+    for i, street in enumerate(post_flop_streets):
 
         action_list = street_actions.get(street)
                 
@@ -222,20 +234,22 @@ def process_all_actions(actions, all_players, stacks, blinds, antes):
         # Update player stats for this street
         for player, stats in aggression_features.items():
             
-            # Check if player went all in
-            if stats.get(f"allin_{street}") > 0:
-                players_all_in.append(player)
-            
             player_stats.setdefault(player, {}).update(stats)
 
-        if not action_list:
-            # If there were no actions this street, then do not track any active players
-            # Caused by All In on previous street
-            players_per_street[street] = []
-        else:
-            players_per_street[street] = active_players
+        # Track the players which will see the next street
+        if street != "river":
+            next_street = post_flop_streets[i+1]
+            next_street_action_list = street_actions.get(next_street)
+            if not next_street_action_list:
+                # If there are no actions, then do not track any active players
+                players_per_street[next_street] = []
+            else:
+                players_per_street[next_street] = active_players.copy()
 
 
+    pprint.pprint(players_per_street)
+    
+    
     # Record which players went to which street
     for street, players_in_street in players_per_street.items():
         for player_id in all_players:
@@ -1046,7 +1060,8 @@ def test_postflop_actions():
 
 
 def main():
-      
+    
+    """
     hf = {
         "variant": 'NT',
         "ante_trimming_status": False,
@@ -1069,13 +1084,55 @@ def main():
         "currency_symbol": '$',
         "time_zone_abbreviation": 'ET'
     }
+    """
+    """ 
+    hf = {
+        "variant": 'NT',
+        "ante_trimming_status": False,
+        "antes": [0, 0, 0],
+        "blinds_or_straddles": [0.25, 0.50, 0],
+        "min_bet": 0.50,
+        "starting_stacks": [140.75, 50.50, 58.60],
+        "actions": ['d dh p1 ????', 'd dh p2 ????', 'd dh p3 ????', 'p3 f', 'p1 f'],
+        "venue": 'Full Tilt Poker',
+        "time": '09:18:20',
+        "day": 18,
+        "month": 7,
+        "year": 2009,
+        "hand": 26931213258,
+        "seats": [4, 2, 3],
+        "table": 'NVLeBaR6KvBm8pLHGiXzRQ',
+        "players": ['KBw5JY0lN/jJJcqfgU4KZA', 'bxV8hJgD1ocawYdKPnkruA', 'VpOvkOV5gzk9ElKvJoV8FQ'],
+        "winnings": [0, 0, 0],
+        "currency_symbol": '$',
+        "time_zone_abbreviation": 'ET'
+    }
+    """
     
-    
+    hf = {
+    "variant": 'NT',
+    "ante_trimming_status": False,
+    "antes": [2.50, 2.50, 2.50, 2.50, 2.50, 2.50],
+    "blinds_or_straddles": [5, 10, 0, 0, 0, 0],
+    "min_bet": 10,
+    "starting_stacks": [1492.50, 2107.40, 1960, 1146, 1762.50, 1980],
+    "actions": ['d dh p1 ????', 'd dh p2 ????', 'd dh p3 ????', 'd dh p4 ????', 'd dh p5 ????', 'd dh p6 ????', 'p3 f', 'p4 cbr 40', 'p5 cc', 'p6 cc', 'p1 cc', 'p2 cc', 'd db Kc7s4h', 'p1 cc', 'p2 cc', 'p4 cbr 75', 'p5 cc', 'p6 f', 'p1 cc', 'p2 cc', 'd db 6s', 'p1 cc', 'p2 cc', 'p4 cbr 225', 'p5 cc', 'p1 f', 'p2 cc', 'd db 9d', 'p2 cc', 'p4 cbr 803.50', 'p5 cc', 'p2 f', 'p4 sm 9h9c', 'p5 sm AsAd'],
+    "venue": 'Absolute Poker',
+    "time": '00:02:58',
+    "day": 1,
+    "month": 7,
+    "year": 2009,
+    "hand": 3017254774,
+    "seats": [2, 3, 4, 5, 6, 1],
+    "table": 'CLEO AVE',
+    "players": ['XrM1XlN29RxmLx3oZHhG0w', 'X+u4T/E5ANkyZLKm1YjqwQ', 'wyXD1O26Buq3VWHAij37Jg', '3wT3m+GDGtVWU1KR2MWJ1Q', '/P+7Z0P/b7YiK60FW9dRAQ', 'eXXdS46B0E4apgZgp7gHFw'],
+    "currency_symbol": '$',
+    "time_zone_abbreviation": 'ET',
+    }
+
     actions = hf.get("actions")
     
     street_actions, community_cards, all_in_preflop = split_actions_into_streets(actions)
-    
-    pprint.pprint(street_actions)
     
     players = hf.get("players")
     stacks = hf.get("starting_stacks")
@@ -1083,9 +1140,17 @@ def main():
     antes = hf.get("antes")
     
     player_stats = process_all_actions(actions, players, stacks, blinds, antes)
+  
+    for player, stats in player_stats.items():
+        print(player, players.index(player)+1)
+        for key, value in stats.items():
+            if "saw" in key or "preflop" in key or "showdown" in key:
+                print(key, value)
+                
+        print()
     
     
-    pprint.pprint(player_stats)
+    # pprint.pprint(player_stats)
     
         
         
