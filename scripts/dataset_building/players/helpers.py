@@ -103,6 +103,8 @@ def split_actions_into_streets(actions):
     curr_street_index = PREFLOP_LIST_INDEX
     street = STREETS[curr_street_index]
     
+    all_in_preflop = False
+    
     for action in actions:
         
         if DEAL_HAND in action:
@@ -120,7 +122,7 @@ def split_actions_into_streets(actions):
             
             continue
         
-        elif SHOW_MUCK in action and street == "river":
+        elif SHOW_MUCK in action:
             # Record the showdown hands
             street_actions['showdown'].append(action) 
 
@@ -128,8 +130,14 @@ def split_actions_into_streets(actions):
         
         else:
             street_actions[street].append(action)    
-        
-    return street_actions, community_cards
+    
+    # Need to track if the hand was all in preflop, and there was no action at later streets
+    # This is necessary for proper tracking of "Went to Showdown" and "Seen {street}" statistics
+    if street_actions.get("showdown") and not street_actions.get("flop"):
+        all_in_preflop = True
+    
+    
+    return street_actions, community_cards, all_in_preflop
 
 
 def check_for_steal(players, curr_player_id):
@@ -184,41 +192,53 @@ def find_winner(showdown_actions: list[str], community_cards: list[str], players
       
 ### Main Functions ### 
            
-def process_all_actions(actions, players, stacks, blinds, antes):
+def process_all_actions(actions, all_players, stacks, blinds, antes):
 
     # Prepare stacks
     stacks = remove_blinds_antes_from_stacks(stacks, blinds, antes)
     
     # Split actions into streets and extract community cards
-    street_actions, community_cards = split_actions_into_streets(actions)
+    street_actions, community_cards, all_in_preflop = split_actions_into_streets(actions)
     
     # Preflop Actions
     preflop_action_list = street_actions.get("preflop")
-    preflop_stats, aggressor, player_stack_dict, active_players = preflop_actions(preflop_action_list, players, stacks, blinds)
+    preflop_stats, aggressor, player_stack_dict, active_players, all_in_preflop_players = preflop_actions(preflop_action_list, all_players, stacks, blinds)
     
     # Initialise player stats dictionary
     player_stats = {p: dict(s) for p, s in preflop_stats.items()}
     
     # Record what players we have per street
     players_per_street = {}
+    # Also record post flop all in players - necessary for later "seen street" checking
+    players_all_in = []
     
     # Parse remaining streets
     for street in ["flop", "turn", "river"]:
 
         action_list = street_actions.get(street)
                 
-        aggression_features, aggressor, player_stack_dict, active_players = postflop_actions(action_list, players, active_players, player_stack_dict, aggressor, street)
+        aggression_features, aggressor, player_stack_dict, active_players = postflop_actions(action_list, all_players, active_players, player_stack_dict, aggressor, street)
 
         # Update player stats for this street
         for player, stats in aggression_features.items():
+            
+            # Check if player went all in
+            if stats.get(f"allin_{street}") > 0:
+                players_all_in.append(player)
+            
             player_stats.setdefault(player, {}).update(stats)
-                    
-        players_per_street[street] = active_players
+
+        if not action_list:
+            # If there were no actions this street, then do not track any active players
+            # Caused by All In on previous street
+            players_per_street[street] = []
+        else:
+            players_per_street[street] = active_players
 
 
     # Record which players went to which street
     for street, players_in_street in players_per_street.items():
-        for player_id in players:
+        for player_id in all_players:
             if player_id in players_in_street:
                 player_stats[player_id][f"saw_{street}"] = 1
             else:
@@ -228,8 +248,13 @@ def process_all_actions(actions, players, stacks, blinds, antes):
     # Process Showdown Statistics
     showdown_action_list = street_actions.get("showdown")
 
-    showdown_stats = showdown_actions(showdown_action_list, players, community_cards)
+    showdown_stats, winner_found = showdown_actions(showdown_action_list, all_players, community_cards, all_in_preflop, all_in_preflop_players)
     
+    if not winner_found:
+        # If we dont know who won, and more importantly, dont know the hand, then exclude this hand from data
+        return {}
+    
+        
     for player, stats in showdown_stats.items():
         player_stats.setdefault(player, {}).update(stats)
         
@@ -326,6 +351,9 @@ def preflop_actions(actions, players, stacks, blinds):
         }
         for player, blind in zip(players, blinds)
     }
+    
+    # Track players who go all in pre flop
+    all_in_players = []
 
     player_stack = dict(zip(players, stacks))
     active_players = copy.deepcopy(players)
@@ -386,6 +414,7 @@ def preflop_actions(actions, players, stacks, blinds):
             # Check if the bet puts the player all-in
             if round(player_stack[curr_player_id], 2) <= 0:
                 preflop_aggression_features[curr_player_id]["allin_preflop"] = 1
+                all_in_players.append(curr_player_id)
             
             
             if last_action == "limp":
@@ -474,6 +503,7 @@ def preflop_actions(actions, players, stacks, blinds):
             # Check if the call puts the player all-in
             if round(player_stack[curr_player_id], 2) <= 0:
                 preflop_aggression_features[curr_player_id]["allin_preflop"] = 1
+                all_in_players.append(curr_player_id)
                 
             # Update bet tracker
             if limp_pot:
@@ -516,7 +546,7 @@ def preflop_actions(actions, players, stacks, blinds):
             active_players.remove(curr_player_id)
             
            
-    return preflop_aggression_features, aggressor, player_stack, active_players
+    return preflop_aggression_features, aggressor, player_stack, active_players, all_in_players
     
     
 def postflop_actions(actions: list[str], all_players: list[str], active_players: list[str], player_stack: dict, previous_aggressor: None, street: str):
@@ -732,20 +762,23 @@ def postflop_actions(actions: list[str], all_players: list[str], active_players:
     return aggression_features, current_aggressor, player_stack, active_players
 
 
-def showdown_actions(actions: list[str], players: list[str], community_cards):
+def showdown_actions(actions: list[str], players: list[str], community_cards: str, all_in_preflop: bool, all_in_preflop_players: list[str] = []):
 
     # Showdown Statistics
     showdown_stats = {
         player_id: {
+            "total_hands_won": 0,
+            "total_split_pots": 0,
+            
             "went_to_showdown": 0,
-            "split_pot_at_showdown": 0,
             "won_at_showdown": 0
         }
         for player_id in players
     }
+    winner_found = False
     
     if len(actions) == 0 or len(community_cards) == 0:
-        return showdown_stats
+        return showdown_stats, winner_found
 
     # Initiate Poker Hand Evaluator
     evaluator = Evaluator()
@@ -764,8 +797,9 @@ def showdown_actions(actions: list[str], players: list[str], community_cards):
         player_position = int(player[STRING_INDEX_FOR_POSITION:])
         player_id = players[player_position - 1]
         
-        # Record Showdown count
-        showdown_stats[player_id]["went_to_showdown"] = 1
+        # Record Showdown count - do not increment for all in pre flop players
+        if not all_in_preflop and player_id not in all_in_preflop_players:
+            showdown_stats[player_id]["went_to_showdown"] = 1
         
         # Skip hand if player mucks
         if "?" in hole_str:
@@ -780,21 +814,27 @@ def showdown_actions(actions: list[str], players: list[str], community_cards):
 
 
     if not hand_scores:
-        return showdown_stats
+        return showdown_stats, winner_found
     
     # Need to find all winners of the hand - Can on occasion have multiple winners (split pots)
     min_score = min(hand_scores.values())
     winners = [player_id for player_id, score in hand_scores.items() if score == min_score]
 
+
     if len(winners) > 1:
         for winner in winners:
-            showdown_stats[winner]["split_pot_at_showdown"] = 1
+            showdown_stats[winner]["split_pot"] = 1
     
     else:
-        showdown_stats[winners[0]]["won_at_showdown"] = 1
-            
+        if not all_in_preflop: 
+            showdown_stats[winners[0]]["won_at_showdown"] = 1
+        
+        showdown_stats[winners[0]]["total_hands_won"] = 1
+
+                    
+    winner_found = True
     
-    return showdown_stats
+    return showdown_stats, winner_found
 
 
 
@@ -866,7 +906,7 @@ def test_preflop_actions():
     ]
     
     for actions in all_actions:
-        preflop_aggression_features, aggressor, current_stacks = preflop_actions(actions, players, stacks, blinds)
+        preflop_aggression_features, aggressor, current_stacks, all_in_preflop_players = preflop_actions(actions, players, stacks, blinds)
 
         pprint.pprint(preflop_aggression_features)
         print("\n")
@@ -1014,7 +1054,8 @@ def main():
         "blinds_or_straddles": [0.25, 0.50],
         "min_bet": 0.50,
         "starting_stacks": [14.55, 23.30],
-        "actions": ['d dh p1 ????', 'd dh p2 ????', 'p2 cbr 1.50', 'p1 cbr 14.55', 'p2 cc', 'p1 sm ????', 'p2 sm ????', 'd db 8c8d5s', 'p1 sm ????', 'p2 sm ????', 'd db Ac', 'p1 sm ????', 'p2 sm ????', 'd db 9c', 'p1 sm KcJs', 'p2 sm Jh5h'],
+        # "actions": ['d dh p1 ????', 'd dh p2 ????', 'p2 cbr 1.50', 'p1 cbr 14.55', 'p2 cc', 'p1 sm ????', 'p2 sm ????', 'd db 8c8d5s', 'p1 sm ????', 'p2 sm ????', 'd db Ac', 'p1 sm ????', 'p2 sm ????', 'd db 9c', 'p1 sm AhKh', 'p2 sm AdKd'],
+        "actions": ['d dh p1 ????', 'd dh p2 ????', 'p2 cbr 1.50', 'p1 cc', 'd db 8c8d5s', 'p1 cbr 13.05', 'p2 cc', 'p1 sm ????', 'p2 sm ????', 'd db Ac', 'p1 sm ????', 'p2 sm ????', 'd db 9c', 'p1 sm KcJs', 'p2 sm Jh5h'],
         "venue": 'PokerStars',
         "time": "00:59:48",
         "day": 1,
@@ -1029,20 +1070,22 @@ def main():
         "time_zone_abbreviation": 'ET'
     }
     
+    
     actions = hf.get("actions")
     
-    street_actions, community_cards = split_actions_into_streets(actions)
+    street_actions, community_cards, all_in_preflop = split_actions_into_streets(actions)
     
-    print(street_actions.get("showdown"))
+    pprint.pprint(street_actions)
     
     players = hf.get("players")
     stacks = hf.get("starting_stacks")
     blinds = hf.get("blinds_or_straddles")
     antes = hf.get("antes")
     
-    showdown_stats = showdown_actions(street_actions.get("showdown"), players, community_cards)
+    player_stats = process_all_actions(actions, players, stacks, blinds, antes)
     
-    pprint.pprint(showdown_stats)
+    
+    pprint.pprint(player_stats)
     
         
         

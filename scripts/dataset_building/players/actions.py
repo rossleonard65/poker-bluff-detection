@@ -17,7 +17,7 @@ STAT_COLUMNS = [
     "total_hands", "vpip_counter",
     "aggression_frequency_numerator", "aggression_frequency_denominator",
     "preflop_aggression_frequency_numerator", "flop_aggression_frequency_numerator", "turn_aggression_frequency_numerator", "river_aggression_frequency_numerator",
-    "preflop_aggression_frequency_denominator", "flop_aggression_frequency_denominator", "turn_aggression_frequency_denominator", "river_aggression_frequency_denominator",   
+    "preflop_aggression_frequency_denominator", "flop_aggression_frequency_denominator", "turn_aggression_frequency_denominator", "river_aggression_frequency_denominator",
     "fold_preflop", "fold_to_open_preflop",
     "fold_after_2betting_preflop", "fold_after_calling_2bet_preflop",
     "fold_after_3betting_preflop", "fold_after_calling_3bet_preflop",
@@ -85,13 +85,84 @@ def flush_batch(batch, writer, output_path):
     return writer
 
 
+def process_file(args):
+    """
+    Processes a single .phhs file and returns a list of row dicts.
+    Accepts a tuple of (phh_folder, phh_file) to be compatible with pool.map.
+    """
+    phh_folder, phh_file = args
+
+    rows = []
+
+    try:
+        with open(os.path.join(phh_folder, phh_file), 'r') as f:
+            content = f.read()
+    except Exception as e:
+        print(f"[{os.getpid()}] Failed to read file {phh_file}: {e}")
+        return rows
+
+    hand_blocks = HAND_BLOCK_PATTERN.split(content)[1:]
+
+    for hand in hand_blocks:
+
+        features = hand.split("\n")
+        hand_feature_set = {}
+
+        for feat in features:
+            clean_feature = feat.strip()
+            if clean_feature:
+                key_value = clean_feature.split(" = ")
+                key = key_value[0]
+                value = key_value[1]
+                hand_feature_set[key] = parse_maybe_list(value)
+
+        hand_id = hand_feature_set.get("hand")
+            
+        actions = hand_feature_set.get("actions")
+        players = hand_feature_set.get("players")
+        stacks = hand_feature_set.get("starting_stacks")
+        blinds_or_straddles = hand_feature_set.get("blinds_or_straddles")
+        antes = hand_feature_set.get("antes")
+
+        try:
+            all_stats = process_all_actions(actions, players, stacks, blinds_or_straddles, antes)
+            
+            if not all_stats:
+                # Did not identify a winner - exclude this hand
+                continue
+
+            day = hand_feature_set.get("day")
+            month = hand_feature_set.get("month")
+            year = hand_feature_set.get("year")
+            time = hand_feature_set.get("time")
+            time_tokens = time.split(":")
+            timestamp = datetime(int(year), int(month), int(day), int(time_tokens[0]), int(time_tokens[1]), int(time_tokens[2]))
+
+            for player_id, stats in all_stats.items():
+                row = {
+                    "player_id": player_id,
+                    "timestamp": timestamp,
+                }
+                row.update(stats)
+                rows.append(row)
+
+        except Exception as e:
+            print(f"[{os.getpid()}] Error processing hand: {hand_id}, from file: {phh_file}, with error: {e}")
+
+    return rows
+
+
 def process_folder(folder):
+    """
+    Processes all .phhs files in a folder, parallelising at the file level.
+    The main process collects results from workers and handles all writing.
+    """
     folder_path = os.path.join(RAW_PHH_FOLDER, folder)
 
     if not os.path.isdir(folder_path):
         return
 
-    print(f"[{os.getpid()}] Starting: {folder}")
+    print(f"Starting: {folder}")
 
     source = folder.split("-")[0]
     subfolders = [f.path for f in os.scandir(folder_path) if f.is_dir()]
@@ -99,72 +170,35 @@ def process_folder(folder):
     stake = os.path.basename(phh_folder)
     output_path = os.path.join(ACTIONS_FOLDER_PATH, f"{source}_{stake}.parquet")
 
-
     if os.path.exists(output_path):
-        
-        print(f"File already exists: {output_path}")
-        print("Assuming data is already collated - skipping.\n")
+        print(f"File already exists: {output_path} — skipping.\n")
         return
-    
-    
+
+    phh_files = os.listdir(phh_folder)
+    print(f"  {folder}: {len(phh_files)} files to process across {N_WORKERS} workers")
+
+    # Build args list for each file
+    file_args = [(phh_folder, phh_file) for phh_file in phh_files]
+
     writer = None
     batch = []
     total_rows = 0
+    total_hands_excluded = 0
 
-    for phh_file in os.listdir(phh_folder):
-        with open(os.path.join(phh_folder, phh_file), 'r') as f:
-            content = f.read()
+    with Pool(processes=N_WORKERS) as pool:
+        # imap_unordered returns results as they complete, keeping memory usage low
+        # since we process and flush each file's rows as they arrive rather than
+        # waiting for all files to finish before writing
+        for file_rows in pool.imap_unordered(process_file, file_args):
+            batch.extend(file_rows)
 
-        hand_blocks = HAND_BLOCK_PATTERN.split(content)[1:]
+            if len(batch) >= BATCH_SIZE:
+                writer = flush_batch(batch, writer, output_path)
+                total_rows += len(batch)
+                print(f"  {folder}: flushed {total_rows} rows")
+                batch = []
 
-        for hand in hand_blocks:
-            
-            features = hand.split("\n")
-            hand_feature_set = {}
-
-            for feat in features:
-                clean_feature = feat.strip()
-                if clean_feature:
-                    key_value = clean_feature.split(" = ")
-                    key = key_value[0]
-                    value = key_value[1]
-                    hand_feature_set[key] = parse_maybe_list(value)
-
-            actions = hand_feature_set.get("actions")
-            players = hand_feature_set.get("players")
-            stacks = hand_feature_set.get("starting_stacks")
-            blinds_or_straddles = hand_feature_set.get("blinds_or_straddles")
-            antes = hand_feature_set.get("antes")
-
-            try:
-                all_stats = process_all_actions(actions, players, stacks, blinds_or_straddles, antes)
-
-                day = hand_feature_set.get("day")
-                month = hand_feature_set.get("month")
-                year = hand_feature_set.get("year")
-                time = hand_feature_set.get("time")
-                time_tokens = time.split(":")
-                timestamp = datetime(int(year), int(month), int(day), int(time_tokens[0]), int(time_tokens[1]), int(time_tokens[2]))
-
-                for player_id, stats in all_stats.items():
-                    row = {
-                        "player_id": player_id,
-                        "timestamp": timestamp,
-                    }
-                    row.update(stats)
-                    batch.append(row)
-
-                if len(batch) >= BATCH_SIZE:
-                    writer = flush_batch(batch, writer, output_path)
-                    total_rows += len(batch)
-                    print(f"[{os.getpid()}] {folder}: flushed {total_rows} rows")
-                    batch = []
-
-            except Exception as e:
-                hand_id = hand_feature_set.get("hand")
-                print(f"Error processing hand: {hand_id}, from file: {phh_file}, with error: {e}")
-                
-            
+    # Flush any remaining rows
     if batch:
         writer = flush_batch(batch, writer, output_path)
         total_rows += len(batch)
@@ -172,7 +206,7 @@ def process_folder(folder):
     if writer:
         writer.close()
 
-    print(f"[{os.getpid()}] Done: {folder} — {total_rows} rows written")
+    print(f"Done: {folder} — {total_rows} rows written\n")
 
 
 def construct_full_player_dataset():
@@ -180,15 +214,19 @@ def construct_full_player_dataset():
 
     folders = [f for f in os.listdir(RAW_PHH_FOLDER)
                if os.path.isdir(os.path.join(RAW_PHH_FOLDER, f))
-               and "PTY" in f]
+               and "PTY" not in f]
     print(f"Folders to process: {len(folders)}")
-    
-    n_workers = min(cpu_count(), len(folders))
-    print(f"Processing {len(folders)} folders across {n_workers} workers")
 
-    with Pool(processes=n_workers) as pool:
-        pool.map(process_folder, folders)
+    # Process folders sequentially - parallelism now happens within each folder
+    for folder in folders:
+        process_folder(folder)
 
+
+# N_WORKERS is defined at module level so it is accessible inside worker processes
+# without being passed as an argument to every function call.
+# cpu_count() - 1 leaves one core free for the OS and the main writing process.
+N_WORKERS = max(1, cpu_count() - 1)
 
 if __name__ == "__main__":
+    print(f"Using {N_WORKERS} worker processes")
     construct_full_player_dataset()
