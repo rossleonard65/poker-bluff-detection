@@ -15,9 +15,9 @@ BATCH_SIZE = 50000
 
 STAT_COLUMNS = [
     "total_hands", "vpip_counter",
-    "aggression_frequency_numerator", "aggression_frequency_denominator",
-    "preflop_aggression_frequency_numerator", "flop_aggression_frequency_numerator", "turn_aggression_frequency_numerator", "river_aggression_frequency_numerator",
-    "preflop_aggression_frequency_denominator", "flop_aggression_frequency_denominator", "turn_aggression_frequency_denominator", "river_aggression_frequency_denominator",
+    "AF_numerator", "AF_denominator",
+    "flop_AF_numerator", "turn_AF_numerator", "river_AF_numerator",
+    "flop_AF_denominator", "turn_AF_denominator", "river_AF_denominator",
     "fold_preflop", "fold_to_open_preflop",
     "fold_after_2betting_preflop", "fold_after_calling_2bet_preflop",
     "fold_after_3betting_preflop", "fold_after_calling_3bet_preflop",
@@ -220,7 +220,7 @@ def construct_full_player_dataset():
     print(f"Folders to process: {len(folders)}")
 
     # Process folders sequentially - parallelism now happens within each folder
-    for folder in folders:
+    for folder in folders[:1]:
         process_folder(folder)
 
 

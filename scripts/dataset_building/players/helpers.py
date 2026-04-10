@@ -276,8 +276,8 @@ def process_all_actions(actions, all_players, stacks, blinds, antes):
         player_stats.setdefault(player, {}).update(stats)
         
         # Aggregate Aggression Frequency Counters
-        player_stats[player]["aggression_frequency_numerator"] = player_stats[player]["preflop_aggression_frequency_numerator"] + player_stats[player]["flop_aggression_frequency_numerator"] + player_stats[player]["turn_aggression_frequency_numerator"] + player_stats[player]["river_aggression_frequency_numerator"]
-        player_stats[player]["aggression_frequency_denominator"] = player_stats[player]["preflop_aggression_frequency_denominator"] + player_stats[player]["flop_aggression_frequency_denominator"] + player_stats[player]["turn_aggression_frequency_denominator"] + player_stats[player]["river_aggression_frequency_denominator"]
+        player_stats[player]["AF_numerator"] = player_stats[player]["flop_AF_numerator"] + player_stats[player]["turn_AF_numerator"] + player_stats[player]["river_AF_numerator"]
+        player_stats[player]["AF_denominator"] = player_stats[player]["flop_AF_denominator"] + player_stats[player]["turn_AF_denominator"] + player_stats[player]["river_AF_denominator"]
     
         
     return player_stats
@@ -293,9 +293,6 @@ def preflop_actions(actions, players, stacks, blinds):
         player_id: {
             "total_hands": 1,
             "vpip_counter": 0,
-            
-            "preflop_aggression_frequency_numerator": 0,
-            "preflop_aggression_frequency_denominator": 0,
             
             "fold_preflop": 0,
             "fold_to_open_preflop": 0,
@@ -408,10 +405,7 @@ def preflop_actions(actions, players, stacks, blinds):
         
         elif aggressor != None and curr_player_id != aggressor and current_bet_type == 2:
             preflop_aggression_features[curr_player_id][f"faced_2bet_preflop"] += 1
-            
-        # Track Aggression Frequency Denominator
-        preflop_aggression_features[curr_player_id][f"preflop_aggression_frequency_denominator"] += 1
-        
+                    
         
         if BET in action:
   
@@ -458,7 +452,6 @@ def preflop_actions(actions, players, stacks, blinds):
 
             # Record VPIP counter
             preflop_aggression_features[curr_player_id][f"vpip_counter"] = 1
-            preflop_aggression_features[curr_player_id][f"preflop_aggression_frequency_numerator"] += 1
             
             current_bet_type = new_bet_type 
             aggressor = curr_player_id
@@ -476,8 +469,6 @@ def preflop_actions(actions, players, stacks, blinds):
                     # BB checking his action after we've had some limpers
                     preflop_aggression_features[curr_player_id]["bb_check_preflop"] = 1
 
-                    # Do not increment Aggression Frequency counter for checks - subtract one here to counter original increment
-                    preflop_aggression_features[curr_player_id][f"preflop_aggression_frequency_denominator"] -= 1
                     continue
                 
                 elif current_bet_type == 2:
@@ -574,8 +565,8 @@ def postflop_actions(actions: list[str], all_players: list[str], active_players:
     
     aggression_features = {
         player_id: {
-            f"{street}_aggression_frequency_numerator": 0,
-            f"{street}_aggression_frequency_denominator": 0,
+            f"{street}_AF_numerator": 0,
+            f"{street}_AF_denominator": 0,
             
             f"fold_{street}": 0,
             f"fold_to_cbet_{street}": 0,
@@ -651,10 +642,7 @@ def postflop_actions(actions: list[str], all_players: list[str], active_players:
         # Check if Donk bet is possible
         elif donk_bet_possible and curr_player_id != previous_aggressor:
             aggression_features[curr_player_id][f"option_to_donk_bet_{street}"] += 1
-            
-        # Track Aggression Frequency Denominator
-        aggression_features[curr_player_id][f"{street}_aggression_frequency_denominator"] += 1
-            
+                        
         
         if BET in action:
             
@@ -702,8 +690,8 @@ def postflop_actions(actions: list[str], all_players: list[str], active_players:
             else:
                 aggression_features[curr_player_id][f"raise_{street}"] += 1
                 
-            # Increment Aggression Frequency Counter
-            aggression_features[curr_player_id][f"{street}_aggression_frequency_numerator"] += 1
+            # Increment Aggression Frequency Numerator Counter (Bet or Raise)
+            aggression_features[curr_player_id][f"{street}_AF_numerator"] += 1
             
             
             current_bet_type = new_bet_type 
@@ -731,8 +719,6 @@ def postflop_actions(actions: list[str], all_players: list[str], active_players:
                     "size": 0   
                 }
                 
-                # Do not increment Aggression Frequency counter for checks - subtract one here to counter original increment
-                aggression_features[curr_player_id][f"{street}_aggression_frequency_denominator"] -= 1
                 
                 
             # Calls
@@ -747,6 +733,10 @@ def postflop_actions(actions: list[str], all_players: list[str], active_players:
                 else:
                     aggression_features[curr_player_id][f"call_{street}"] += 1
 
+
+                # Increment Aggression Frequency Denominator Counter (Calls only)
+                aggression_features[curr_player_id][f"{street}_AF_denominator"] += 1
+            
                 # Update bet tracker
                 player_bets[curr_player_id] = {
                     "bet_type": f"calling_{current_bet_type}bet",

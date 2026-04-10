@@ -12,14 +12,17 @@ METRICS_OUTPUT_PATH = r"C:\Users\rossl\Local Documents\College\Year 4\Final Year
 
 
 
-def safe_rate(numerator: pd.Series, denominator: pd.Series) -> pd.Series:
+def safe_rate(numerator: pd.Series, denominator: pd.Series, percentage: bool = True) -> pd.Series:
     """
     Calculates a percentage rate, returning NaN where the denominator is 0.
     NaN is the correct choice here - a player who never faced a 3bet 
     has no 3bet defence rate, which is different from 0%.
     """
-    return np.where(denominator > 0, round((numerator / denominator) * 100, 3), np.nan)
-
+    if percentage:
+        return np.where(denominator > 0, round((numerator / denominator) * 100, 3), np.nan)
+    else:
+        return np.where(denominator > 0, round((numerator / denominator), 1), np.nan)
+        
 
 def load_and_aggregate(actions_file_path):
     
@@ -57,7 +60,7 @@ def compute_metrics(df: pd.DataFrame) -> pd.DataFrame:
     # --- Preflop ---
     m["VPIP"]                   = safe_rate(m["vpip_counter"],                    m["total_hands"])
     m["PFR"]                    = safe_rate(m["2bet_preflop"],                    m["total_hands"])
-    m["AF"]                     = safe_rate(m["aggression_frequency_numerator"],  m["aggression_frequency_denominator"])
+    m["AF"]                     = safe_rate(m["AF_numerator"],                    m["AF_denominator"], percentage=False)
     m["3bet_pct"]               = safe_rate(m["3bet_preflop"],                    m["faced_2bet_preflop"])
     m["4bet_pct"]               = safe_rate(m["4bet_preflop"],                    m["faced_3bet_preflop"])
     m["fold_to_3bet"]           = safe_rate(m["fold_after_2betting_preflop"],     m["faced_3bet_preflop"])
@@ -112,7 +115,6 @@ def main():
         metrics.to_parquet(output_path, index=False)
         
         print(f"Written player metrics to {output_path}\n")
-        # print(f"Columns: {list(metrics.columns)}\n")
 
     return
 
