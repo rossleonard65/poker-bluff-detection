@@ -796,11 +796,16 @@ def showdown_actions(actions: list[str], players: list[str], community_cards: st
         }
         for player_id in players
     }
-    winner_found = False
     
     if len(actions) == 0 or len(community_cards) == 0:
+        # If there is no showdown actions or community cards, means the hand has ended early because everyone folded.
+        
+        winner_found = True
+        
         return showdown_stats, winner_found
-
+    
+    winner_found = False
+    
     # Initiate Poker Hand Evaluator
     evaluator = Evaluator()
 
@@ -835,6 +840,8 @@ def showdown_actions(actions: list[str], players: list[str], community_cards: st
 
 
     if not hand_scores:
+        # Some outlier hands do not show any cards at showdown
+        # Excluding these from the data
         return showdown_stats, winner_found
     
     # Need to find all winners of the hand - Can on occasion have multiple winners (split pots)
@@ -1172,7 +1179,7 @@ def main():
     for player, stats in player_stats.items():
         print(player, players.index(player)+1)
         for key, value in stats.items():
-            if "steal" in key :
+            if "steal" in key:
                 print(key, value)
                 
         print()

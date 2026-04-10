@@ -129,7 +129,9 @@ def process_file(args):
             if not all_stats:
                 # Did not identify a winner - exclude this hand
                 continue
-
+            
+            hand_id = hand_feature_set.get("hand")
+            
             day = hand_feature_set.get("day")
             month = hand_feature_set.get("month")
             year = hand_feature_set.get("year")
@@ -139,6 +141,8 @@ def process_file(args):
 
             for player_id, stats in all_stats.items():
                 row = {
+                    "file": phh_file,
+                    "hand_id": hand_id,
                     "player_id": player_id,
                     "timestamp": timestamp,
                 }
