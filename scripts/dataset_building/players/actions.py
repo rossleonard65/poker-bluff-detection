@@ -13,9 +13,11 @@ ACTIONS_FOLDER_PATH = r"C:\Users\rossl\Local Documents\College\Year 4\Final Year
 
 BATCH_SIZE = 50000
 
+FILE_BATCH_SIZE = 50 
+
 STAT_COLUMNS = [
-    "total_hands", "vpip_counter",
-    "AF_numerator", "AF_denominator",
+    "total_hands", "saw_flop", "saw_turn", "saw_river",
+    "vpip_counter", "AF_numerator", "AF_denominator",
     "flop_AF_numerator", "turn_AF_numerator", "river_AF_numerator",
     "flop_AF_denominator", "turn_AF_denominator", "river_AF_denominator",
     "fold_preflop", "fold_to_open_preflop",
@@ -33,21 +35,18 @@ STAT_COLUMNS = [
     "option_to_attempt_steal", "attempted_steal", "folded_to_steal", "faced_attempt_to_steal",
     "2bet_preflop", "3bet_preflop", "4bet_preflop",
     "5bet_plus_preflop", "allin_preflop",
-    "saw_flop",
     "fold_flop", "fold_to_cbet_flop", "fold_to_raise_flop", "fold_to_donk_bet_flop",
     "check_flop", "checked_cbet_option_flop",
     "call_flop", "check_call_flop",
     "bet_flop", "c_bet_flop", "option_to_cbet_flop",
     "donk_bet_flop", "option_to_donk_bet_flop",
     "raise_flop", "check_raise_flop", "allin_flop",
-    "saw_turn",
     "fold_turn", "fold_to_cbet_turn", "fold_to_raise_turn", "fold_to_donk_bet_turn",
     "check_turn", "checked_cbet_option_turn",
     "call_turn", "check_call_turn",
     "bet_turn", "c_bet_turn", "option_to_cbet_turn",
     "donk_bet_turn", "option_to_donk_bet_turn",
     "raise_turn", "check_raise_turn", "allin_turn",
-    "saw_river",
     "fold_river", "fold_to_cbet_river", "fold_to_raise_river", "fold_to_donk_bet_river",
     "check_river", "checked_cbet_option_river",
     "call_river", "check_call_river",
@@ -116,7 +115,7 @@ def process_file(args):
                 hand_feature_set[key] = parse_maybe_list(value)
 
         hand_id = hand_feature_set.get("hand")
-            
+
         actions = hand_feature_set.get("actions")
         players = hand_feature_set.get("players")
         stacks = hand_feature_set.get("starting_stacks")
@@ -125,13 +124,11 @@ def process_file(args):
 
         try:
             all_stats = process_all_actions(actions, players, stacks, blinds_or_straddles, antes)
-            
+
             if not all_stats:
                 # Did not identify a winner - exclude this hand
                 continue
-            
-            hand_id = hand_feature_set.get("hand")
-            
+
             day = hand_feature_set.get("day")
             month = hand_feature_set.get("month")
             year = hand_feature_set.get("year")
@@ -158,6 +155,9 @@ def process_file(args):
 def process_folder(folder):
     """
     Processes all .phhs files in a folder, parallelising at the file level.
+    Files are submitted to the pool in batches of FILE_BATCH_SIZE to cap
+    peak memory usage — only one batch worth of results can be in memory
+    at any one time.
     The main process collects results from workers and handles all writing.
     """
     folder_path = os.path.join(RAW_PHH_FOLDER, folder)
@@ -180,26 +180,24 @@ def process_folder(folder):
     phh_files = os.listdir(phh_folder)
     print(f"  {folder}: {len(phh_files)} files to process across {N_WORKERS} workers")
 
-    # Build args list for each file
     file_args = [(phh_folder, phh_file) for phh_file in phh_files]
 
     writer = None
     batch = []
     total_rows = 0
-    total_hands_excluded = 0
 
-    with Pool(processes=N_WORKERS) as pool:
-        # imap_unordered returns results as they complete, keeping memory usage low
-        # since we process and flush each file's rows as they arrive rather than
-        # waiting for all files to finish before writing
-        for file_rows in pool.imap_unordered(process_file, file_args):
-            batch.extend(file_rows)
+    with Pool(processes=N_WORKERS, maxtasksperchild=10) as pool:
+        for i in range(0, len(file_args), FILE_BATCH_SIZE):
+            file_batch = file_args[i: i + FILE_BATCH_SIZE]
 
-            if len(batch) >= BATCH_SIZE:
-                writer = flush_batch(batch, writer, output_path)
-                total_rows += len(batch)
-                print(f"  {folder}: flushed {total_rows} rows")
-                batch = []
+            for file_rows in pool.imap_unordered(process_file, file_batch):
+                batch.extend(file_rows)
+
+                if len(batch) >= BATCH_SIZE:
+                    writer = flush_batch(batch, writer, output_path)
+                    total_rows += len(batch)
+                    print(f"  {folder}: flushed {total_rows} rows")
+                    batch = []
 
     # Flush any remaining rows
     if batch:
@@ -219,8 +217,7 @@ def construct_full_player_dataset():
                if os.path.isdir(os.path.join(RAW_PHH_FOLDER, f))]
     print(f"Folders to process: {len(folders)}")
 
-    # Process folders sequentially - parallelism now happens within each folder
-    for folder in folders[:1]:
+    for folder in folders:
         process_folder(folder)
 
 

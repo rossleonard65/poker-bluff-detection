@@ -10,8 +10,8 @@ METRICS_PLAYER_ID_COL = "player_id"
 
 METRIC_COLS = [
     "VPIP", "PFR", "AF",
-    "total_hands", "wtsd_pct", "won_sd_pct",
-    "limp_pct", "3bet_pct", "4bet_pct","bb_defend_pct", "steal_pct", "fold_to_steal",
+    "total_hands", "total_hands_won_pct", "wtsd_pct", "won_sd_pct",
+    "limp_pct", "3bet_pct", "4bet_pct","bb_defend_pct",
     "cbet_flop_pct", "check_raise_flop_pct", "fold_to_cbet_flop_pct"
 ]
 
