@@ -1,17 +1,14 @@
-import json
-import os
-import re
 import pandas as pd
+from tqdm import tqdm
 
 from helpers import *
 
-from tqdm import tqdm
 
 
 PLAYER_LEVEL_DATASET_PATH = r"C:\Users\rossl\Local Documents\College\Year 4\Final Year Project\2026-csc1108-bluff-detection\data\tabular\showdown\player.parquet"
 HAND_LEVEL_DATASET_PATH = r"C:\Users\rossl\Local Documents\College\Year 4\Final Year Project\2026-csc1108-bluff-detection\data\tabular\showdown\hand.parquet"
-
-
+  
+  
                       
 def construct_showdown_hand_dataset():
     
@@ -20,12 +17,11 @@ def construct_showdown_hand_dataset():
     print("Loading data...")
     player_df = pd.read_parquet(PLAYER_LEVEL_DATASET_PATH)
     print(f"Size of player df: {len(player_df)}")
-    
+        
     print("Grouping players...")
     grouped_players = player_df.groupby(["hand_id", "table_name", "source", "bb_dollar", "time", "day", "month", "year"])
     
     print(f"Number of hands: {len(grouped_players)}")
-    
     
     """
     Extract only the hands where there is a bet on the river and we are deciding to call or fold. 
@@ -39,58 +35,28 @@ def construct_showdown_hand_dataset():
         
     We also only want 2 player hands - must be heads up on the river
     """
-
+    
     print("Processing hands...")
     for hand in tqdm(grouped_players):
-        
-        hand_counts = 0
-        no_bet = 0
-        action_wrong = 0
-        not_heads_up = 0
               
         hand_id = hand[0]
         rows = hand[1]
 
-        
         if len(rows) == 2:
             # Head up
+            all_players_river_actions = rows["action_river"].tolist()
+            positions = rows["position"].tolist()
             
-            all_river_actions = rows["action_river"]
+            # Need to check to see if this is the action sequence we want
+            is_target_hand, hero_position, villain_position = parse_river_action(all_players_river_actions, positions)
             
-            # Need to filter out bet-raise hands, as we only want bet-call hands
-            bet = False
-            for player_actions in all_river_actions:
-                for action in player_actions:
-
-                    if bet and "bet" in action:
-                        bet = False
-                        action_wrong += 1
-                        break
-                    
-                    if "bet" in action:
-                        bet = True
-            
-
-            if not bet:
-                no_bet += 1
-                continue
-            else:
-                
-                hand_counts += 1
-                
-                hand_level_row = convert_to_hand_data(rows)
+            if is_target_hand:
+                hand_level_row = convert_to_hand_data(rows, hero_position, villain_position)
                 
                 if hand_level_row:
                     hand_level_dataset.append(hand_level_row)
-    
-        else:
-            not_heads_up += 1
-            
-    print(f"Number of hands: {hand_counts}")
-    print(f"Number of not_heads_up: {not_heads_up}")
-    print(f"Number of action_wrong: {action_wrong}")
-    print(f"Number of no_bet: {no_bet}")
-    print("\n")
+                    
+
     print(f"Saving Hand-Level dataset to: '{HAND_LEVEL_DATASET_PATH}'")
     pd.DataFrame(hand_level_dataset).to_parquet(HAND_LEVEL_DATASET_PATH, index=False)
     

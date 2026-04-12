@@ -7,7 +7,7 @@ from helpers import *
 
 
 ALL_SHOWDOWN_HANDS = r"C:\Users\rossl\Local Documents\College\Year 4\Final Year Project\2026-csc1108-bluff-detection\data\showdown"
-PLAYER_LEVEL_DATASET_PATH = r"C:\Users\rossl\Local Documents\College\Year 4\Final Year Project\2026-csc1108-bluff-detection\data\tabular\showdown\new_test_player.parquet"
+PLAYER_LEVEL_DATASET_PATH = r"C:\Users\rossl\Local Documents\College\Year 4\Final Year Project\2026-csc1108-bluff-detection\data\tabular\showdown\player.parquet"
 
 
 
@@ -18,15 +18,20 @@ def construct_showdown_player_dataset():
     hand_count = 0
 
     for file in os.listdir(ALL_SHOWDOWN_HANDS):
-
+        
+        full_path = f"{ALL_SHOWDOWN_HANDS}/{file}"
+        
+        if not os.path.isfile(full_path):
+            continue
+        
         print(f"Processing file: {file}")
         
-        with open(f"{ALL_SHOWDOWN_HANDS}/{file}", "r") as f:
+        with open(full_path, "r") as f:
             content = json.load(f)
         
         source, bb_dollar = extract_info_from_filename(file)
         
-        for section, hands in tqdm(content.items()):
+        for source_file, hands in tqdm(content.items()):
             for hand in hands:
                 
                 hand_count += 1
@@ -62,7 +67,13 @@ def construct_showdown_player_dataset():
                 """
                 
                 features = hand.split("\n")
-                hand_feature_set = {"source": source, "bb_dollar": bb_dollar}
+                
+                hand_feature_set = {
+                    "source": source,
+                    "bb_dollar": bb_dollar,
+                    "source_file": source_file
+                }
+                
                 for f in features:
                     clean_feature = f.strip()
                     if clean_feature:   
@@ -76,16 +87,13 @@ def construct_showdown_player_dataset():
                 active_player_features_rows = get_active_player_features(hand_feature_set) # there will be one feature dictionary for each active player in the hand
 
                 player_level_dataset += active_player_features_rows
-        
-        break
+
 
     print(f"Hand count: {hand_count}")
     print(f"Player count: {len(player_level_dataset)}")
     print(f"Saving Player-Level dataset to: '{PLAYER_LEVEL_DATASET_PATH}'")
     
-    df = pd.DataFrame(player_level_dataset)
-    print(df.head())
-    df.to_parquet(PLAYER_LEVEL_DATASET_PATH, index=False)
+    pd.DataFrame(player_level_dataset).to_parquet(PLAYER_LEVEL_DATASET_PATH, index=False)
 
 
  

@@ -1,11 +1,10 @@
-import ast, os, pprint, copy
-   
+import ast
+import numpy as np   
    
 
-# Constants
 
 # This determines which fields will be extracted from the hand for the player   
-PLAYER_FEATURES = ["players", "hand", "source", "bb_dollar", "hand_player_count", "table", "time", "day", "month", "year", "seats", "starting_stacks"]
+PLAYER_FEATURES = ["players", "hand", "source", "source_file", "bb_dollar", "hand_player_count", "table", "time", "day", "month", "year", "seats", "starting_stacks"]
 PLAYER_FEATURE_RENAME_DICT = {"players": "player_id", "hand": "hand_id", "table": "table_name", "seats": "seat_number"}
 
 
@@ -551,11 +550,11 @@ def get_basic_player_features(position: int, hand_feature_set: dict):
             else:
                 player_data = feature_data
             
-            player_features[feature_name] = f"'{player_data}'"
+            player_features[feature_name] = player_data
             
         except:
             # Most likely issue here is that the current feature is not documented in the given hand
-            player_features[feature_name] = "Unknown" 
+            player_features[feature_name] = np.nan
     
    
     return player_features
@@ -596,124 +595,126 @@ def get_active_player_features(hand_feature_set: dict):
             rows.append(all_player_features)
         
     return rows
-        
-
-def identify_aggressor(player_level_rows):
-    
-    """
-    For a given hand (which is provided as a list of player level rows of data), identify the villain and the hero.
-    This assumes that the action has gone "Bet-Call", and there was no raises or no checking through.
-    """
-    
-    hero = None
-    villain = None
-    
-    for _, hand_data in player_level_rows.iterrows():
-
-        all_river_actions = hand_data["action_river"]
-        
-        for action in all_river_actions:
-            if "bet" in action:
-                villain = hand_data
-            else:
-                hero = hand_data
-    
-    return hero, villain
 
 
-def check_river_action(river_action):
+def parse_river_action(sublists, positions):
     """
-    Takes in the list of river actions and checks if it is the ideal situation for our research.
-    That is, it is heads up and the action has gone "check-bet-call" or "bet-call". I.e hero is deciding 
-    whether the villain is bluffing or value betting.
+    sublists: list of two action lists e.g. [['check', 'call 10.0'], ['bet 21.0']]
+    positions: list of two position numbers corresponding to each sublist e.g. [2, 7]
     """
-    
-    if len(river_action) > 3:
-        return False
-    
-    bet = False
-    call = False
-    
-    for action in river_action:
-        if "bet" in action:
-            if bet:
-                # In this case, action has gone bet-bet. We dont want this.
-                return False
-            else:            
-                bet = True
-                
-        elif "call" in action: 
-            call = True
-    
-    if bet and call:
-        return True
+
+    # Guard against empty action lists
+    if any(len(s) == 0 for s in sublists):
+        return False, None, None
+
+    # Sort by position to determine who acts first
+    paired = sorted(zip(positions, sublists), key=lambda x: x[0])
+    first_pos, first = paired[0]
+    second_pos, second = paired[1]
+
+    # Interleave actions in order
+    if len(first) == 1 and len(second) == 1:
+        sequence = [(first_pos, first[0]), (second_pos, second[0])]
+    elif len(first) == 2 and len(second) == 1:
+        sequence = [(first_pos, first[0]), (second_pos, second[0]), (first_pos, first[1])]
     else:
-        return False
+        return False, None, None
+
+    # Parse actions
+    aggressive = False
+    actions = []
+
+    for pos, action in sequence:
+        if action.startswith('bet') or action.startswith('all in'):
+            action_type = 'raise' if aggressive else 'bet'
+            aggressive = True
+        elif action.startswith('call'):
+            action_type = 'call'
+        elif action.startswith('check'):
+            action_type = 'check'
+        else:
+            return False, None, None
+        actions.append((pos, action_type))
+
+    action_types = [a[1] for a in actions]
+
+    if action_types == ['bet', 'call']:
+        villain_position = actions[0][0]
+        hero_position = actions[1][0]
+    elif action_types == ['check', 'bet', 'call']:
+        villain_position = actions[1][0]
+        hero_position = actions[2][0]
+    else:
+        return False, None, None
+
+    return True, hero_position, villain_position
 
 
-def convert_to_hand_data(player_level_rows):
-    
-    hero, villain = identify_aggressor(player_level_rows)
-    
-    if hero is None or villain is None:
+def convert_to_hand_data(player_level_rows, hero_position, villain_position):
+        
+    if hero_position is None or villain_position is None:
         return {}
+    
+    hero_data = player_level_rows[player_level_rows["position"] == hero_position].iloc[0]
+    villain_data = player_level_rows[player_level_rows["position"] == villain_position].iloc[0]
     
     """
     Since the Hand and Pot data will be the same for both Hero and Villain entries,
     we can just use the Hero instance to populate the fields for these features.
     """
-    
     row = {
 
-        # Hand Data
-        "source": hero["source"],
-        "stakes": hero["bb_dollar"],
-        "hand": hero["hand_id"],
-        "table": hero["table_name"],
-        "time": hero["time"],
-        "day": hero["day"],
-        "month": hero["month"],
-        "year": hero["year"],
+        # Hand Data 
+        "source": hero_data["source"],
+        "source": hero_data["source_file"],
+        "hand": hero_data["hand_id"],
+        "table": hero_data["table_name"],
+        "time": hero_data["time"],
+        "day": hero_data["day"],
+        "month": hero_data["month"],
+        "year": hero_data["year"],
+        "stakes": hero_data["bb_dollar"],
+        "player_count": hero_data["hand_player_count"],
         
         # Community Cards
-        "cards_flop": hero["cards_flop"],
-        "cards_turn": hero["cards_turn"],
-        "cards_river": hero["cards_river"],
+        "cards_flop": hero_data["cards_flop"],
+        "cards_turn": hero_data["cards_turn"],
+        "cards_river": hero_data["cards_river"],
         
         # Pot Data
-        "pot_at_preflop": hero["pot_at_preflop"],
-        "pot_at_flop": hero["pot_at_flop"],
-        "pot_at_turn": hero["pot_at_turn"],
-        "pot_at_river": hero["pot_at_river"],
-        "pot_at_showdown": hero["pot_at_showdown"],
+        "pot_at_preflop": hero_data["pot_at_preflop"],
+        "pot_at_flop": hero_data["pot_at_flop"],
+        "pot_at_turn": hero_data["pot_at_turn"],
+        "pot_at_river": hero_data["pot_at_river"],
+        "pot_at_showdown": hero_data["pot_at_showdown"],
         
         # Hero Data
-        "hero_id": hero["player_id"],
-        "hero_seat_number": hero["seat_number"],
-        "hero_ante": hero["antes"],
-        "hero_blinds_or_straddles": hero["blinds"],
-        "hero_starting_stack": hero["starting_stacks"],
-        "hero_position": hero["position"],
+        "hero_id": hero_data["player_id"],
+        "hero_seat_number": hero_data["seat_number"],
+        "hero_ante": hero_data["antes"],
+        "hero_blinds_or_straddles": hero_data["blinds"],
+        "hero_starting_stack": hero_data["starting_stacks"],
+        "hero_position": hero_data["position"],
         
-        "hero_action_preflop": hero["action_preflop"],
-        "hero_action_flop": hero["action_flop"],
-        "hero_action_turn": hero["action_turn"],
-        "hero_action_river": hero["action_river"],
-        "hero_action_showdown": hero["action_showdown"],
+        "hero_action_preflop": hero_data["action_preflop"],
+        "hero_action_flop": hero_data["action_flop"],
+        "hero_action_turn": hero_data["action_turn"],
+        "hero_action_river": hero_data["action_river"],
+        "hero_action_showdown": hero_data["action_showdown"],
         
         # Villain Data
-        "villain_id": villain["player_id"],
-        "villain_seat_number": villain["seat_number"],
-        "villain_ante": villain["antes"],
-        "villain_blinds_or_straddles": villain["blinds"],
-        "villain_starting_stack": villain["starting_stacks"],
-        "villain_position": villain["position"],
+        "villain_id": villain_data["player_id"],
+        "villain_seat_number": villain_data["seat_number"],
+        "villain_ante": villain_data["antes"],
+        "villain_blinds_or_straddles": villain_data["blinds"],
+        "villain_starting_stack": villain_data["starting_stacks"],
+        "villain_position": villain_data["position"],
         
-        "villain_action_preflop": villain["action_preflop"],
-        "villain_action_flop": villain["action_flop"],
-        "villain_action_turn": villain["action_turn"],
-        "villain_action_river": villain["action_river"],
-        "villain_action_showdown": villain["action_showdown"],
+        "villain_action_preflop": villain_data["action_preflop"],
+        "villain_action_flop": villain_data["action_flop"],
+        "villain_action_turn": villain_data["action_turn"],
+        "villain_action_river": villain_data["action_river"],
+        "villain_action_showdown": villain_data["action_showdown"],
     }
     
     
