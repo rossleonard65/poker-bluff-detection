@@ -14,20 +14,20 @@ RANK_MAP = {
 # --------------------------
 # Parse cards
 # --------------------------
-def parse_cards(v):
-    if isinstance(v, (list, tuple, np.ndarray)):
-        if len(v) == 0:
+def parse_cards(cards):
+    if isinstance(cards, (list, tuple, np.ndarray)):
+        if len(cards) == 0:
             return None
-        v = v[0]
+        cards = cards[0].split()[-1]
 
-    if not isinstance(v, str):
+    if not isinstance(cards, str):
         return None
 
-    if v == '????' or len(v) % 2 != 0:
+    if cards == '????' or len(cards) % 2 != 0:
         return None
 
     try:
-        return [(RANK_MAP[v[i]], v[i+1]) for i in range(0, len(v), 2)]
+        return [(RANK_MAP[cards[i]], cards[i+1]) for i in range(0, len(cards), 2)]
     except:
         return None
 
@@ -36,19 +36,19 @@ def parse_cards(v):
 # --------------------------
 def get_board(row):
     board = []
-    for col in ('flop', 'turn', 'river'):
+    for col in ('cards_flop', 'cards_turn', 'cards_river'):
         cards = parse_cards(row[col])
         if cards:
             board.extend(cards)
     return board if len(board) >= 3 else None
 
 def get_flop_board(row):
-    flop = parse_cards(row['flop'])
+    flop = parse_cards(row['cards_flop'])
     return flop if flop and len(flop) == 3 else None
 
 def get_turn_board(row):
-    flop = parse_cards(row['flop'])
-    turn = parse_cards(row['turn'])
+    flop = parse_cards(row['cards_flop'])
+    turn = parse_cards(row['cards_turn'])
     if flop and turn:
         return flop + turn
     return None
@@ -204,7 +204,7 @@ def get_emhs_rule_from_board(board):
 # --------------------------
 def classify_row(row):
     board = get_board(row)
-    villain = parse_cards(row['villain_showdown'])
+    villain = parse_cards(row['villain_action_showdown'])
 
     if board is None or villain is None:
         return None, None, None
@@ -222,11 +222,12 @@ def process_file(input_path, output_path):
     df = pd.read_parquet(input_path)
 
     # Existing classification (river)
-    mask = df['villain_showdown'].apply(has_known_showdown)
-
+    mask = df['villain_action_showdown'].apply(has_known_showdown)
+    
     results = df.loc[mask].apply(
         classify_row, axis=1, result_type="expand"
     )
+    
     results.columns = ['bet_type','emhs_rule_id','rule_name']
 
     df.loc[mask, ['bet_type','emhs_rule_id','rule_name']] = results.values
@@ -246,19 +247,23 @@ def process_file(input_path, output_path):
     df['flop_rule_name'] = df['flop_emhs_rule_id'].map(RULE_NAMES)
     df['turn_rule_name'] = df['turn_emhs_rule_id'].map(RULE_NAMES)
 
+    df = df[mask]
     df.to_parquet(output_path, index=False)
+    
     print(f"Saved output to {output_path}")
 
 # --------------------------
 # CLI entry
 # --------------------------
 if __name__ == "__main__":
-    import argparse
+    # import argparse
 
-    parser = argparse.ArgumentParser(description="EMHS Poker Classifier")
-    parser.add_argument("input", help="Input parquet file")
-    parser.add_argument("output", help="Output parquet file")
+    # parser = argparse.ArgumentParser(description="EMHS Poker Classifier")
+    # parser.add_argument("input", help="Input parquet file")
+    # parser.add_argument("output", help="Output parquet file")
 
-    args = parser.parse_args()
-
-    process_file(args.input, args.output)
+    # args = parser.parse_args()
+    
+    input = r"C:\Users\rossl\Local Documents\College\Year 4\Final Year Project\2026-csc1108-bluff-detection\data\tabular\hv_raw.parquet"
+    output = r"C:\Users\rossl\Local Documents\College\Year 4\Final Year Project\2026-csc1108-bluff-detection\data\tabular\hv_labelled.parquet"
+    process_file(input, output)
