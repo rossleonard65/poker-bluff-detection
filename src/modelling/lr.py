@@ -1,3 +1,4 @@
+import os
 import pandas as pd
 import numpy as np
 from sklearn.linear_model import LogisticRegression
@@ -15,7 +16,7 @@ warnings.filterwarnings("ignore")
 
 
 DATASET_PATH = r"\data\tabular\hv_final.parquet"
-
+RESULTS_PATH = r"\models\lr"
 
 
 # Metadata columns to exclude 
@@ -133,9 +134,10 @@ def evaluate(model, X_test, y_test, feature_names):
     )
     ax.set_title("Confusion Matrix - Logistic Regression Baseline")
     plt.tight_layout()
-    plt.savefig("confusion_matrix.png", dpi=150)
+    os.makedirs(RESULTS_PATH, exist_ok=True)
+    plt.savefig(f"{RESULTS_PATH}\confusion_matrix.png", dpi=150)
     plt.show()
-    print("  Saved: confusion_matrix.png")
+    print(f"Saved: {RESULTS_PATH}\confusion_matrix.png")
 
     # Top feature coefficients
     coefs = pd.Series(
@@ -151,9 +153,9 @@ def evaluate(model, X_test, y_test, feature_names):
     ax.set_title("Top 20 Feature Importances - Logistic Regression")
     ax.set_xlabel("Absolute Coefficient")
     plt.tight_layout()
-    plt.savefig("feature_importance.png", dpi=150)
+    plt.savefig(f"{RESULTS_PATH}\feature_importance.png", dpi=150)
     plt.show()
-    print("  Saved: feature_importance.png")
+    print(f"Saved: {RESULTS_PATH}\feature_importance.png")
 
 
 
