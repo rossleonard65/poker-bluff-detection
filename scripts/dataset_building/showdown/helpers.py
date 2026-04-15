@@ -1,6 +1,6 @@
 import ast
 import numpy as np   
-   
+import pprint
 
 
 # This determines which fields will be extracted from the hand for the player   
@@ -335,6 +335,8 @@ def create_player_action_dict(actions: list[str], players: list[str], stacks: li
     }
     """
     
+    # Convert potentially negative blinds to positive
+    blind_bets = [abs(blind) for blind in blind_bets]
     
     curr_street_index = PREFLOP_LIST_INDEX 
     street = STREETS[curr_street_index]
@@ -377,8 +379,7 @@ def create_player_action_dict(actions: list[str], players: list[str], stacks: li
         player_action_dict[player_id]["blinds"] = str(blind)
         player_action_dict[player_id]["antes"] = str(ante)
 
-    
-    pot_sizes["pot_at_preflop"] = pot + sum(blind_bets) # Include blind in record of pot size
+    pot_sizes["pot_at_preflop"] = round(pot + sum(blind_bets), 2) # Include blind in record of pot size
     
     
     for action in actions:
@@ -397,8 +398,8 @@ def create_player_action_dict(actions: list[str], players: list[str], stacks: li
             current_bet = 0
             
             # Add all the bets from the previous street to the pot - this will include the blinds for preflop
-            pot += round(sum(list(current_street_actions.values())), 2)      
-            pot_sizes[f"pot_at_{street}"] = pot
+            pot += sum(list(current_street_actions.values()))
+            pot_sizes[f"pot_at_{street}"] = round(pot, 2)
             
             # Record new community card(s)
             cards = action.split()[-1]
@@ -435,10 +436,10 @@ def create_player_action_dict(actions: list[str], players: list[str], stacks: li
                 current_street_actions[curr_player_id] = current_bet
                 
                 # Update stacks
-                current_stacks[curr_player_id] -= current_bet
+                current_stacks[curr_player_id] = round(current_stacks[curr_player_id] - current_bet, 2)
                 
                 # Check if player's stack is now empty (did he go all in?)
-                if current_stacks[curr_player_id] == 0.0:
+                if current_stacks[curr_player_id] <= 0:
                     player_action_dict[curr_player_id][f"action_{street}"].append(f"all in {current_bet}")
                 else:
                     player_action_dict[curr_player_id][f"action_{street}"].append(f"bet {current_bet}")
@@ -457,10 +458,10 @@ def create_player_action_dict(actions: list[str], players: list[str], stacks: li
                                                                     # Maybe he bet and was raised and action has now come back to him
                                                                        
                         already_invested = current_street_actions[curr_player_id]
-                        difference = current_bet - already_invested
+                        difference = round(current_bet - already_invested, 2)
                         
                         stack = current_stacks[curr_player_id]
-                        remaining_stack = stack - difference
+                        remaining_stack = round(stack - difference, 2)
                         
                         if not difference:
                             # This will be the exact instance that the big blind can just check and see a flop
@@ -471,37 +472,39 @@ def create_player_action_dict(actions: list[str], players: list[str], stacks: li
                             
                             if remaining_stack <= 0:
                                 # The call means that the player is all in
-                                call_size = stack
                                 current_stacks[curr_player_id] = 0
-                                player_action_dict[curr_player_id][f"action_{street}"].append(f"all in {call_size}")
+                                player_action_dict[curr_player_id][f"action_{street}"].append(f"all in {stack}")
+                                
+                                current_street_actions[curr_player_id] = stack
                                 
                             elif remaining_stack > 0:
                                 # Regular call - player will have chips remaining in their stack
-                                call_size = difference
                                 current_stacks[curr_player_id] = remaining_stack
-                                player_action_dict[curr_player_id][f"action_{street}"].append(f"call {call_size}")
+                                player_action_dict[curr_player_id][f"action_{street}"].append(f"call {difference}")
+                                
+                                current_street_actions[curr_player_id] = current_bet
                             
-                            current_street_actions[curr_player_id] = call_size
                             
                         
                     else:   # This will be a regular flat call - ie, the player's first time putting money in the pot this street
                         
                         stack = current_stacks[curr_player_id]
-                        remaining_stack = stack - current_bet
+                        remaining_stack = round(stack - current_bet, 2)
                         
                         if remaining_stack <= 0:
                             # The call means that the player is all in
-                            call_size = stack
                             current_stacks[curr_player_id] = 0
-                            player_action_dict[curr_player_id][f"action_{street}"].append(f"all in {call_size}")
+                            player_action_dict[curr_player_id][f"action_{street}"].append(f"all in {stack}")
+                                
+                            current_street_actions[curr_player_id] = stack
                             
                         elif remaining_stack > 0:
                             # Regular call - player will have chips remaining in their stack
-                            call_size = current_bet
                             current_stacks[curr_player_id] = remaining_stack
-                            player_action_dict[curr_player_id][f"action_{street}"].append(f"call {call_size}")
+                            player_action_dict[curr_player_id][f"action_{street}"].append(f"call {current_bet}")
+                                
+                            current_street_actions[curr_player_id] = current_bet
                             
-                        current_street_actions[curr_player_id] = call_size
                         
             
             elif SHOW_MUCK in action and street == "showdown":
@@ -511,8 +514,8 @@ def create_player_action_dict(actions: list[str], players: list[str], stacks: li
     
     
     # The final increment from the river betting
-    pot += round(sum(list(current_street_actions.values())), 2)
-    pot_sizes["pot_at_showdown"] = pot
+    pot += sum(list(current_street_actions.values()))
+    pot_sizes["pot_at_showdown"] = round(pot, 2)
     
     player_action_dict["pot_sizes"] = pot_sizes  
     player_action_dict["community_cards"] = community_cards          
@@ -666,7 +669,7 @@ def convert_to_hand_data(player_level_rows, hero_position, villain_position):
 
         # Hand Data 
         "source": hero_data["source"],
-        "source": hero_data["source_file"],
+        "source_file": hero_data["source_file"],
         "hand": hero_data["hand_id"],
         "table": hero_data["table_name"],
         "time": hero_data["time"],
@@ -728,24 +731,27 @@ if __name__ == "__main__":
     hf = {
         "variant": 'NT',
         "ante_trimming_status": False,
-        "antes": [2.50, 2.50, 2.50, 2.50, 2.50, 2.50],
-        "blinds_or_straddles": [5, 10, 0, 0, 0, 0],
-        "min_bet": 10,
-        "starting_stacks": [1730.50, 1702.50, 1127.50, 2264.40, 2314, 1285.50],
-        "actions": ['d dh p1 ????', 'd dh p2 ????', 'd dh p3 ????', 'd dh p4 ????', 'd dh p5 ????', 'd dh p6 ????', 'p3 f', 'p4 cbr 50', 'p5 cbr 180', 'p6 f', 'p1 f', 'p2 f', 'p4 cbr 450', 'p5 cc', 'd db 3d3hTc', 'p4 cbr 455', 'p5 cbr 910', 'p4 cc', 'd db 2h', 'p4 cbr 10', 'p5 cc', 'd db 6s', 'p4 cc', 'p5 csb 10', 'p4 cbr 891.9', 'p5 cc'],
-        "venue": 'Absolute Poker',
-        "time": '00:24:10',
+        "antes": [0, 0, 0, 0, 0],
+        "blinds_or_straddles": [0.10, 0.25, 0, 0, -0.25],
+        "min_bet": 0.25,
+        "starting_stacks": [28.68, 23.85, 4.35, 16.28, 25],
+        "actions": ['d dh p1 ????', 'd dh p2 ????', 'd dh p3 ????', 'd dh p4 ????', 'd dh p5 ????', 'p3 f', 'p4 cbr 0.75', 'p5 f', 'p1 f', 'p2 cc', 'd db 3hTd8c', 'p2 cc', 'p4 cbr 1.52', 'p2 cc', 'd db Ad', 'p2 cc', 'p4 cc', 'd db 5d', 'p2 cbr 1.50', 'p4 cc', 'p2 sm ThTs', 'p4 sm ????'],
+        "venue": 'PartyPoker',
+        "time": '00:02:20',
         "day": 1,
         "month": 7,
         "year": 2009,
-        "hand": 3017327946,
-        "seats": [6, 1, 2, 3, 4, 5],
-        "table": 'CLEO AVE',
-        "players": ['/P+7Z0P/b7YiK60FW9dRAQ', 'eXXdS46B0E4apgZgp7gHFw', 'XrM1XlN29RxmLx3oZHhG0w', 'X+u4T/E5ANkyZLKm1YjqwQ', 'wyXD1O26Buq3VWHAij37Jg', '3wT3m+GDGtVWU1KR2MWJ1Q'],
-        "winnings": [0, 0, 0, 2747, 0, 0],
-        "currency_symbol": '$',
-        "time_zone_abbreviation": 'ET'
+        "hand": 16405532628,
+        "seats": [5, 6, 1, 2, 4],
+        "table": 'Table  125559',
+        "players": ['fvGUYPPjbDJXYr5r61OLJg', 'mlJw/3z0N5KhLBFksfOAeg', '725+IenmGOs4uqw2wd3xUg', '0qwGr4hJNrM17MFsW4Qn2g', 'dSLPDE+VmECcB4qqUqOTcw'],
+        "winnings": [0, 7.26, 0, 0, 0],
+        "currency": 'USD',
+        "currency_symbol": '$'
     }
+    
+    
+    pprint.pprint(create_player_action_dict(hf.get("actions"), hf.get("players"), hf.get("starting_stacks"), hf.get("blinds_or_straddles"), hf.get("antes")))
     
 
     
