@@ -16,16 +16,15 @@ METRIC_COLS = [
 ]
 
 
-def format_stakes(stakes_str):
+def format_stakes(stakes):
     """Convert stakes like '4.0' -> '4', '0.25' -> '0.25'"""
-    return str(float(stakes_str)).rstrip('0').rstrip('.')
+    return str(stakes).rstrip('0').rstrip('.')
 
 
 def load_metrics_file(source, stakes):
     """Load the correct metrics parquet file for a given source and stakes."""
-    source_clean = source.strip("'")
-    stakes_clean = format_stakes(stakes.strip("'"))
-    filename = f"{source_clean}_{stakes_clean}.parquet"
+    stakes_clean = format_stakes(stakes)
+    filename = f"{source}_{stakes_clean}.parquet"
     
     filepath = os.path.join(METRICS_FOLDER_PATH, filename)
     
