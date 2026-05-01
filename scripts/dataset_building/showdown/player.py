@@ -4,14 +4,17 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 from tqdm import tqdm
-
+from pathlib import Path
 from helpers import *
 
 
-ALL_SHOWDOWN_HANDS = r"C:\Users\rossl\Local Documents\College\Year 4\Final Year Project\2026-csc1108-bluff-detection\data\showdown"
-PLAYER_LEVEL_DATASET_PATH = r"C:\Users\rossl\Local Documents\College\Year 4\Final Year Project\2026-csc1108-bluff-detection\data\tabular\showdown\player.parquet"
 
-CHUNK_SIZE = 50000  # number of player rows to accumulate before writing to parquet
+ROOT = Path(__file__).resolve().parents[3]  # go up to repo root
+
+ALL_SHOWDOWN_HANDS = ROOT / "data" / "showdown"
+PLAYER_LEVEL_DATASET_PATH = ROOT / "data" / "tabular" / "showdown" / "player.parquet"
+
+CHUNK_SIZE = 50_000  # number of player rows to accumulate before writing to parquet
 
 
 def construct_showdown_player_dataset():

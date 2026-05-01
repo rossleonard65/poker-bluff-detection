@@ -3,12 +3,15 @@ import sys
 import pandas as pd
 import numpy as np
 import pyarrow.parquet as pq
-
+from pathlib import Path
 from helpers import *
 
 
-ACTIONS_FOLDER_PATH = r"C:\Users\rossl\Local Documents\College\Year 4\Final Year Project\2026-csc1108-bluff-detection\data\tabular\actions"
-METRICS_OUTPUT_PATH = r"C:\Users\rossl\Local Documents\College\Year 4\Final Year Project\2026-csc1108-bluff-detection\data\tabular\metrics"
+ROOT = Path(__file__).resolve().parents[3] 
+
+RAW_PHH_FOLDER = ROOT / "data" / "raw" / "handhq"
+ACTIONS_FOLDER_PATH = ROOT / "data" / "tabular" / "actions"
+METRICS_OUTPUT_PATH = ROOT / "data" / "tabular" / "metrics"
 
 
 
@@ -59,7 +62,8 @@ def compute_metrics(df: pd.DataFrame) -> pd.DataFrame:
 
     # --- Preflop ---
     m["VPIP"]                   = safe_rate(m["vpip_counter"],                    m["total_hands"])
-    m["PFR"]                    = safe_rate(m["2bet_preflop"],                    m["total_hands"])
+    all_raises = m["2bet_preflop"] + m["3bet_preflop"] + m["4bet_preflop"] + m["5bet_plus_preflop"]
+    m["PFR"]                    = safe_rate(all_raises,                           m["total_hands"])
     m["AF"]                     = safe_rate(m["AF_numerator"],                    m["AF_denominator"], percentage=False)
     m["3bet_pct"]               = safe_rate(m["3bet_preflop"],                    m["faced_2bet_preflop"])
     m["4bet_pct"]               = safe_rate(m["4bet_preflop"],                    m["faced_3bet_preflop"])
@@ -72,21 +76,21 @@ def compute_metrics(df: pd.DataFrame) -> pd.DataFrame:
 
     # --- Flop ---
     m["cbet_flop_pct"]          = safe_rate(m["c_bet_flop"],                      m["option_to_cbet_flop"])
-    m["fold_to_cbet_flop_pct"]  = safe_rate(m["fold_to_cbet_flop"],               m["saw_flop"])
+    m["fold_to_cbet_flop_pct"]  = safe_rate(m["fold_to_cbet_flop"],               m["faced_cbet_flop"])
     m["donk_bet_flop_pct"]      = safe_rate(m["donk_bet_flop"],                   m["option_to_donk_bet_flop"])
-    m["check_raise_flop_pct"]   = safe_rate(m["check_raise_flop"],                m["saw_flop"])
+    m["check_raise_flop_pct"]   = safe_rate(m["check_raise_flop"],                m["checked_and_faced_bet_flop"])
 
     # --- Turn ---
     m["cbet_turn_pct"]          = safe_rate(m["c_bet_turn"],                      m["option_to_cbet_turn"])
-    m["fold_to_cbet_turn_pct"]  = safe_rate(m["fold_to_cbet_turn"],               m["saw_turn"])
+    m["fold_to_cbet_turn_pct"]  = safe_rate(m["fold_to_cbet_turn"],               m["faced_cbet_turn"])
     m["donk_bet_turn_pct"]      = safe_rate(m["donk_bet_turn"],                   m["option_to_donk_bet_turn"])
-    m["check_raise_turn_pct"]   = safe_rate(m["check_raise_turn"],                m["saw_turn"])
+    m["check_raise_turn_pct"]   = safe_rate(m["check_raise_turn"],                m["checked_and_faced_bet_turn"])
 
     # --- River ---
     m["cbet_river_pct"]         = safe_rate(m["c_bet_river"],                     m["option_to_cbet_river"])
-    m["fold_to_cbet_river_pct"] = safe_rate(m["fold_to_cbet_river"],              m["saw_river"])
+    m["fold_to_cbet_river_pct"] = safe_rate(m["fold_to_cbet_river"],              m["faced_cbet_river"])
     m["donk_bet_river_pct"]     = safe_rate(m["donk_bet_river"],                  m["option_to_donk_bet_river"])
-    m["check_raise_river_pct"]  = safe_rate(m["check_raise_river"],               m["saw_river"])
+    m["check_raise_river_pct"]  = safe_rate(m["check_raise_river"],               m["checked_and_faced_bet_river"])
 
     # --- Showdown ---
     m["total_hands_won_pct"]    = safe_rate(m["total_hands_won"],                 m["total_hands"])

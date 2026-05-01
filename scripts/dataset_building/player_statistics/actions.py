@@ -5,11 +5,16 @@ from multiprocessing import Pool, cpu_count
 import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
+from pathlib import Path
 
 from helpers import *
 
-RAW_PHH_FOLDER = r"C:\Users\rossl\Local Documents\College\Year 4\Final Year Project\2026-csc1108-bluff-detection\data\raw\handhq"
-ACTIONS_FOLDER_PATH = r"C:\Users\rossl\Local Documents\College\Year 4\Final Year Project\2026-csc1108-bluff-detection\data\tabular\actions"
+
+ROOT = Path(__file__).resolve().parents[3] 
+
+RAW_PHH_FOLDER = ROOT / "data" / "raw" / "handhq"
+ACTIONS_FOLDER_PATH = ROOT / "data" / "tabular" / "actions"
+METRICS_OUTPUT_PATH = ROOT / "data" / "tabular" / "metrics"
 
 BATCH_SIZE = 50000
 
@@ -41,18 +46,21 @@ STAT_COLUMNS = [
     "bet_flop", "c_bet_flop", "option_to_cbet_flop",
     "donk_bet_flop", "option_to_donk_bet_flop",
     "raise_flop", "check_raise_flop", "allin_flop",
+    "faced_cbet_flop", "checked_and_faced_bet_flop",
     "fold_turn", "fold_to_cbet_turn", "fold_to_raise_turn", "fold_to_donk_bet_turn",
     "check_turn", "checked_cbet_option_turn",
     "call_turn", "check_call_turn",
     "bet_turn", "c_bet_turn", "option_to_cbet_turn",
     "donk_bet_turn", "option_to_donk_bet_turn",
     "raise_turn", "check_raise_turn", "allin_turn",
+    "faced_cbet_turn", "checked_and_faced_bet_turn",
     "fold_river", "fold_to_cbet_river", "fold_to_raise_river", "fold_to_donk_bet_river",
     "check_river", "checked_cbet_option_river",
     "call_river", "check_call_river",
     "bet_river", "c_bet_river", "option_to_cbet_river",
     "donk_bet_river", "option_to_donk_bet_river",
     "raise_river", "check_raise_river", "allin_river",
+    "faced_cbet_river", "checked_and_faced_bet_river",
     "went_to_showdown", "split_pot_at_showdown", "won_at_showdown", "total_hands_won"
 ]
 

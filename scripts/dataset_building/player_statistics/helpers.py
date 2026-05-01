@@ -590,6 +590,9 @@ def postflop_actions(actions: list[str], all_players: list[str], active_players:
             f"raise_{street}": 0,
             f"check_raise_{street}": 0,
             
+            f"faced_cbet_{street}": 0,
+            f"checked_and_faced_bet_{street}": 0,
+            
             f"allin_{street}": 0,
         }
         for player_id in all_players        
@@ -644,6 +647,15 @@ def postflop_actions(actions: list[str], all_players: list[str], active_players:
             aggression_features[curr_player_id][f"option_to_donk_bet_{street}"] += 1
                         
         
+        # Track when a player faces a cbet or a raise after checking
+        # These are checked before the action branch so we capture the state *before* this player acts
+        if c_bet_occured and curr_player_id != current_aggressor and current_bet_type == 1:
+            aggression_features[curr_player_id][f"faced_cbet_{street}"] = 1
+
+        if current_aggressor is not None and last_action == 'check':
+            aggression_features[curr_player_id][f"checked_and_faced_bet_{street}"] = 1
+
+
         if BET in action:
             
             new_bet_type = current_bet_type + 1
@@ -1062,123 +1074,8 @@ def test_postflop_actions():
 
 
 
-
-def main():
-    
-    """
-    hf = {
-        "variant": 'NT',
-        "ante_trimming_status": False,
-        "antes": [0, 0],
-        "blinds_or_straddles": [0.25, 0.50],
-        "min_bet": 0.50,
-        "starting_stacks": [14.55, 23.30],
-        # "actions": ['d dh p1 ????', 'd dh p2 ????', 'p2 cbr 1.50', 'p1 cbr 14.55', 'p2 cc', 'p1 sm ????', 'p2 sm ????', 'd db 8c8d5s', 'p1 sm ????', 'p2 sm ????', 'd db Ac', 'p1 sm ????', 'p2 sm ????', 'd db 9c', 'p1 sm AhKh', 'p2 sm AdKd'],
-        "actions": ['d dh p1 ????', 'd dh p2 ????', 'p2 cbr 1.50', 'p1 cc', 'd db 8c8d5s', 'p1 cbr 13.05', 'p2 cc', 'p1 sm ????', 'p2 sm ????', 'd db Ac', 'p1 sm ????', 'p2 sm ????', 'd db 9c', 'p1 sm KcJs', 'p2 sm Jh5h'],
-        "venue": 'PokerStars',
-        "time": "00:59:48",
-        "day": 1,
-        "month": 7,
-        "year": 2009,
-        "hand": 59940193164,
-        "seats": [1, 2],
-        "seat_count": 2,
-        "table": '9Puy2HWN1RQe5SSjq162gA',
-        "players": ['Fp/oksNpipCrD2MJ2pH20g', 'tDV+zhxH9+3DkJDzoTERyg'],
-        "currency_symbol": '$',
-        "time_zone_abbreviation": 'ET'
-    }
-    """
-    """ 
-    hf = {
-        "variant": 'NT',
-        "ante_trimming_status": False,
-        "antes": [0, 0, 0],
-        "blinds_or_straddles": [0.25, 0.50, 0],
-        "min_bet": 0.50,
-        "starting_stacks": [140.75, 50.50, 58.60],
-        "actions": ['d dh p1 ????', 'd dh p2 ????', 'd dh p3 ????', 'p3 f', 'p1 f'],
-        "venue": 'Full Tilt Poker',
-        "time": '09:18:20',
-        "day": 18,
-        "month": 7,
-        "year": 2009,
-        "hand": 26931213258,
-        "seats": [4, 2, 3],
-        "table": 'NVLeBaR6KvBm8pLHGiXzRQ',
-        "players": ['KBw5JY0lN/jJJcqfgU4KZA', 'bxV8hJgD1ocawYdKPnkruA', 'VpOvkOV5gzk9ElKvJoV8FQ'],
-        "winnings": [0, 0, 0],
-        "currency_symbol": '$',
-        "time_zone_abbreviation": 'ET'
-    }
-    """
-    """
-    hf = {
-    "variant": 'NT',
-    "ante_trimming_status": False,
-    "antes": [2.50, 2.50, 2.50, 2.50, 2.50, 2.50],
-    "blinds_or_straddles": [5, 10, 0, 0, 0, 0],
-    "min_bet": 10,
-    "starting_stacks": [1492.50, 2107.40, 1960, 1146, 1762.50, 1980],
-    "actions": ['d dh p1 ????', 'd dh p2 ????', 'd dh p3 ????', 'd dh p4 ????', 'd dh p5 ????', 'd dh p6 ????', 'p3 f', 'p4 cbr 40', 'p5 cc', 'p6 cc', 'p1 cc', 'p2 cc', 'd db Kc7s4h', 'p1 cc', 'p2 cc', 'p4 cbr 75', 'p5 cc', 'p6 f', 'p1 cc', 'p2 cc', 'd db 6s', 'p1 cc', 'p2 cc', 'p4 cbr 225', 'p5 cc', 'p1 f', 'p2 cc', 'd db 9d', 'p2 cc', 'p4 cbr 803.50', 'p5 cc', 'p2 f', 'p4 sm 9h9c', 'p5 sm AsAd'],
-    "venue": 'Absolute Poker',
-    "time": '00:02:58',
-    "day": 1,
-    "month": 7,
-    "year": 2009,
-    "hand": 3017254774,
-    "seats": [2, 3, 4, 5, 6, 1],
-    "table": 'CLEO AVE',
-    "players": ['XrM1XlN29RxmLx3oZHhG0w', 'X+u4T/E5ANkyZLKm1YjqwQ', 'wyXD1O26Buq3VWHAij37Jg', '3wT3m+GDGtVWU1KR2MWJ1Q', '/P+7Z0P/b7YiK60FW9dRAQ', 'eXXdS46B0E4apgZgp7gHFw'],
-    "currency_symbol": '$',
-    "time_zone_abbreviation": 'ET',
-    }
-    """
-    hf = {
-        "variant": 'NT',
-        "ante_trimming_status": False,
-        "antes": [2.50, 2.50, 2.50, 2.50, 2.50, 2.50],
-        "blinds_or_straddles": [5, 10, 0, 0, 0, 0],
-        "min_bet": 10,
-        "starting_stacks": [1492.50, 2107.40, 1960, 1146, 1762.50, 1980],
-        "actions": ['d dh p1 ????', 'd dh p2 ????', 'd dh p3 ????', 'd dh p4 ????', 'd dh p5 ????', 'd dh p6 ????', 'p3 f', 'p4 f', 'p5 f', 'p6 cbr 25', 'p1 cc', 'p2 cc', 'd db Kc7s4h', 'p1 cc', 'p2 cc',  'p6 cbr 40', 'p1 f', 'p2 f'],
-        "venue": 'Absolute Poker',
-        "time": '00:02:58',
-        "day": 1,
-        "month": 7,
-        "year": 2009,
-        "hand": 3017254774,
-        "seats": [2, 3, 4, 5, 6, 1],
-        "table": 'CLEO AVE',
-        "players": ['XrM1XlN29RxmLx3oZHhG0w', 'X+u4T/E5ANkyZLKm1YjqwQ', 'wyXD1O26Buq3VWHAij37Jg', '3wT3m+GDGtVWU1KR2MWJ1Q', '/P+7Z0P/b7YiK60FW9dRAQ', 'eXXdS46B0E4apgZgp7gHFw'],
-        "currency_symbol": '$',
-        "time_zone_abbreviation": 'ET',
-    }
-
-    actions = hf.get("actions")
-    
-    street_actions, community_cards, all_in_preflop = split_actions_into_streets(actions)
-    
-    players = hf.get("players")
-    stacks = hf.get("starting_stacks")
-    blinds = hf.get("blinds_or_straddles")
-    antes = hf.get("antes")
-    
-    player_stats = process_all_actions(actions, players, stacks, blinds, antes)
-  
-    for player, stats in player_stats.items():
-        print(player, players.index(player)+1)
-        for key, value in stats.items():
-            if "steal" in key:
-                print(key, value)
-                
-        print()
-    
-    
-    # pprint.pprint(player_stats)
-    
         
         
 if __name__ == "__main__":
     
-    main()
+    print()

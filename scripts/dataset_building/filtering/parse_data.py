@@ -241,8 +241,5 @@ def filter_data(file_path : str = "abs NLH handhq_1-OBFUSCATED.phhs", save_outpu
 
 
 
-if __name__ == '__main__':
-    
-    
-    
+if __name__ == '__main__':    
     filter_data()

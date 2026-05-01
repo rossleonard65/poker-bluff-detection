@@ -146,13 +146,13 @@ def river_completes_straight(all_board_cards_before_river, river_card) -> int:
 # Main Encoding Function
 # -------------------------------------------------------------------------
 
-def encode_community_cards(df: pd.DataFrame) -> pd.DataFrame:
+def encode_community_cards(original_df: pd.DataFrame) -> pd.DataFrame:
     """
     Extracts structural board texture features from raw card strings.
     Expects columns: cards_flop, cards_turn, cards_river
     Returns the original dataframe with new feature columns appended.
     """
-    df = df.copy()
+    df = original_df.copy()
 
     # Parse all card strings once
     flop_cards   = df['cards_flop'].apply(parse_cards)
@@ -215,7 +215,9 @@ def encode_community_cards(df: pd.DataFrame) -> pd.DataFrame:
         axis=1
     )
 
-    print(f"Added {28} new card encoding features.")
+    new_column_count = len(df.columns) - len(original_df.columns)
+    
+    print(f"Appending {new_column_count} new Community Card Enconding features.")
     return df
 
 

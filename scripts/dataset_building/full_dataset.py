@@ -3,7 +3,7 @@ import pandas as pd
 
 MAIN_DF = r"C:\Users\rossl\Local Documents\College\Year 4\Final Year Project\2026-csc1108-bluff-detection\data\tabular\showdown\hand.parquet"
 METRICS_FOLDER_PATH = r"C:\Users\rossl\Local Documents\College\Year 4\Final Year Project\2026-csc1108-bluff-detection\data\tabular\metrics"
-OUTPUT_DF = r"C:\Users\rossl\Local Documents\College\Year 4\Final Year Project\2026-csc1108-bluff-detection\data\tabular\full.parquet"
+OUTPUT_DF = r"C:\Users\rossl\Local Documents\College\Year 4\Final Year Project\2026-csc1108-bluff-detection\data\tabular\hv_raw.parquet"
 
 
 METRICS_PLAYER_ID_COL = "player_id" 
@@ -11,8 +11,10 @@ METRICS_PLAYER_ID_COL = "player_id"
 METRIC_COLS = [
     "VPIP", "PFR", "AF",
     "total_hands", "total_hands_won_pct", "wtsd_pct", "won_sd_pct",
-    "limp_pct", "3bet_pct", "4bet_pct","bb_defend_pct",
-    "cbet_flop_pct", "check_raise_flop_pct", "fold_to_cbet_flop_pct"
+    "limp_pct", "3bet_pct", "4bet_pct",
+    "bb_defend_pct", "steal_pct", "fold_to_steal", 
+    "cbet_flop_pct", "check_raise_flop_pct", "fold_to_cbet_flop_pct", "donk_bet_flop_pct",
+    "cbet_turn_pct",  "fold_to_cbet_turn_pct", "cbet_river_pct"
 ]
 
 

@@ -81,178 +81,206 @@ def identify_player_id_from_action(action: str, players: list[str]) -> str:
 ##############################
  
 
-def create_full_action_dict(actions: list[str], blind_bets: list[float], source: str, bb_dollar: float):
-    
+def create_full_action_dict(
+    actions:     list,
+    blind_bets:  list,
+    source:      str,
+    bb_dollar:   float,
+    stacks:      list = None,
+    antes:       list = None,
+):
     """
-    For a given hand, convert the list of actions into a more detailed description of all player actions.
-    
-    Input:
-        - actions = The raw list of actions derived from a .phh data file
-        
-            For example: ['d dh p1 ????', 'd dh p2 ????', 'd dh p3 ????', 'd dh p4 ????', 'd dh p5 ????', 'd dh p6 ????', 'd dh p7 ????', 'd dh p8 ????', 'p3 f', 'p4 cc', 'p5 f', 'p6 cbr 1', 'p7 f', 'p8 cbr 2', 'p1 f', 'p2 f', 'p4 cc', 'p6 cc', 'd db 3s7h7c', 'p4 cc', 'p6 cc', 'p8 cbr 2.50', 'p4 f', 'p6 cc', 'd db 5h', 'p6 cc', 'p8 cbr 7', 'p6 cc', 'd db 4h', 'p6 cc', 'p8 cbr 1', 'p6 cbr 8', 'p8 cc', 'p6 sm 7d8c', 'p8 sm ????']
-        
-        
-        - blind_bets = The raw list of blind bets and straddles derived from a .phh data file
-        
-            For example: [0.25, 0.50, 0, 0, 0, 0, 0, 0]
-            
-    Returns:
-        - action_dict = A dictionary which documents all of the actions on each street.
-            
-            For example:
-                {
-                    'preflop': [
-                        'p3 folds',
-                        'p4 calls 0.5',
-                        'p5 folds',
-                        'p6 bet 1.0',
-                        ....
-                    ],
-                    'flop': [
-                        'p4 checks',
-                        'p6 checks',
-                        'p8 bet 2.5',
-                        ...
-                    ],
-                    'turn': [
-                        'p6 checks',
-                        'p8 bet 7.0',
-                        'p6 calls 7.0'
-                    ],
-                    'river: [
-                        'p6 checks',
-                        'p8 bet 1.0',
-                        'p6 bet 8.0',
-                        'p8 calls 7.0'
-                    ],
-                    'showdown': [
-                        'p6 shows 7d8c',
-                        'p8 shows ????'
-                    ],
-                    'pot_sizes': [
-                        6.75,
-                        11.75,
-                        25.75,
-                        41.75
-                    ],
-                    'community_cards': [
-                        '3s7h7c',
-                        '5h',
-                        '4h'
-                    ]
-                }
-    """
-    
-    curr_street_index = PREFLOP_LIST_INDEX 
-    community_cards = []
-    
-    action_dict = {street: [] for street in STREETS} # This will keep track of all player actions at each street
-    
-    
-    current_action = "bet"          # Treat 'bet' as the initial default game state
-    current_bet = blind_bets[-1]    # The big blind, unless someone has straddled
+    For a given hand, convert the list of raw actions into a full per-street
+    breakdown of ALL player actions, including %pot values.
 
-    pot = 0.0               # Increment the pot with all bets at the end of each street
-    pot_sizes = []                  # Record  pot sizes at the beginning of each street
-    
-    current_street_actions = {str(position+1): blind for position, blind in enumerate(blind_bets)}  # This will document each players bets 
-                                                                                                    # This gets reset at each street
-                                                                                                    # Initially is just set as the blinds
-    
+    Inputs:
+        actions     — raw action list from .phh file
+        blind_bets  — list of blind/straddle amounts, one per seat
+        source      — site name (e.g. 'PokerStars')
+        bb_dollar   — big blind size in dollars
+        stacks      — list of starting stack sizes, one per seat (optional
+                      but required for correct all-in detection)
+        antes       — list of ante amounts, one per seat (optional)
+
+    Returns a dict with the following keys:
+        "preflop"        : list of raw action strings for all players
+        "preflop_%pot"   : list of %pot action strings for all players
+        "flop"           : ...
+        "flop_%pot"      : ...
+        "turn"           : ...
+        "turn_%pot"      : ...
+        "river"          : ...
+        "river_%pot"     : ...
+        "showdown"       : list of show/muck strings
+        "showdown_%pot"  : (mirrors showdown, no amounts)
+        "pot_sizes"      : list of pot sizes at the start of each street
+        "community_cards": list of community card strings per street
+        "big_blind_size" : bb_dollar
+        "source"         : source
+    """
+
+    # Normalise blinds to positive
+    blind_bets = [abs(b) for b in blind_bets]
+    n_players  = len(blind_bets)
+
+    # Default antes and stacks if not provided
+    if antes is None:
+        antes = [0.0] * n_players
+    if stacks is None:
+        stacks = [0.0] * n_players
+
+
+
+    curr_street_index = PREFLOP_LIST_INDEX
+    community_cards   = []
+
+    # Per-street raw and %pot action lists
+    action_dict = {street: [] for street in STREETS}
+    action_dict.update({f"{street}_%pot": [] for street in STREETS})
+
+    current_action = "bet"           # treat preflop as if a bet has already been made
+    current_bet    = max(blind_bets) if blind_bets else 0.0
+
+    pot        = 0.0
+    pot_sizes  = []
+
+
+    # current_street_actions tracks money committed this street per position
+    current_street_actions = {
+        str(i + 1): blind for i, blind in enumerate(blind_bets)
+    }
+
+
+    current_stacks = {
+        str(i + 1): round(stacks[i] - blind_bets[i] - antes[i], 2)
+        for i in range(n_players)
+    }
+
+    # Pot starts with antes (blinds added after preflop action, same as
+    # create_player_action_dict to avoid double-counting)
+    pot = round(sum(antes), 2)
+
+    # Running-pot percentage helper — identical logic to create_player_action_dict
+    def _pct_pot(amount: float) -> float:
+        running_pot = pot + sum(current_street_actions.values())
+        if running_pot <= 0:
+            return 0.0
+        return round(amount / running_pot, 4)
+
+#
+    # Main action loop
     for action in actions:
-        
-        # Increment street when "dealer deals board"
-        if DEAL_BOARD in action:
+
+        if DEAL_HAND in action:
+            continue
+
+        elif DEAL_BOARD in action:
             curr_street_index += 1
             current_action = "checks"
-            current_bet = 0
-            
-            # Record new community card(s)
+            current_bet    = 0.0
+
             cards = action.split()[-1]
             community_cards.append(cards)
-            
-            # ADD ALL THE MONEY FROM THE LAST STREET HERE
-            pot += round(sum(list(current_street_actions.values())), 2)
-            pot_sizes.append(pot)
-            current_street_actions = {}     # Reset the actions for the next street
-                    
+
+            # Commit all money from the previous street to the pot
+            pot += round(sum(current_street_actions.values()), 2)
+            pot_sizes.append(round(pot, 2))
+            current_street_actions = {}
             continue
-        
+
         elif SHOW_MUCK in action:
-            # Signifies the end of the game
-            curr_street_index = -1
-            
-            current_action = "shows"
-            
-                        
-        # Identify the street and the current player
-        curr_player_position = action[1] # this will be the exact string index of the player position
-        street = STREETS[curr_street_index]
+            curr_street_index = STREETS.index("showdown")
 
-        
-        # Decifer player actions
-        if action[-1] == FOLD:
-            # This will be a player folding
-            action_dict[street].append(f"p{curr_player_position} folds")
+        # Extract player position
+        # Position is the character at index 1 of the action token e.g. "p3 f" → "3"
+        curr_pos = action[1]
+        street   = STREETS[curr_street_index]
+
+
+        if action.split()[-1] == FOLD and len(action.split()) <= 2:
+            action_dict[street].append(f"p{curr_pos} folds")
+            action_dict[f"{street}_%pot"].append(f"p{curr_pos} folds")
             continue
-        
+
+
         elif "?" in action and SHOW_MUCK not in action:
-            # TODO: Potential to count players in hand here if required
             continue
-        
-        else:
 
-            if BET in action:
-                current_action = "bet"
-                current_bet = float(action.split()[-1]) # The bet amount
-                
-                current_street_actions[curr_player_position] = current_bet
-                action_dict[street].append(f"p{curr_player_position} bet {current_bet}")
-            
-            elif CHECK_CALL in action:
-                
-                if current_action == "checks":                    
-                    action_dict[street].append(f"p{curr_player_position} checks")
-                    
-                
-                else:
-                    current_action = "calls"
-                    
-                    if curr_player_position in current_street_actions: # if the current player has already invested money
-                                                                       # Maybe he bet and was raised and action has now come back to him
-                                                                       
-                        already_invested = current_street_actions[curr_player_position]
-                        difference = current_bet - already_invested
-                        
-                        if not difference:
-                            # This will be the exact instance that the big blind can just check and see a flop
-                            action_dict[street].append(f"p{curr_player_position} checks")
-                            current_street_actions[curr_player_position] = current_bet                  # Still have to increment the pot with their blind
-                            
-                        else:    
-                            action_dict[street].append(f"p{curr_player_position} calls {difference}")
-                            current_street_actions[curr_player_position] = current_bet
-                        
-                    else:   # This will be a regular flat call - ie, the player's first time putting money in the pot this street
-                        current_street_actions[curr_player_position] = current_bet
-                        action_dict[street].append(f"p{curr_player_position} calls {current_bet}")
-            
+
+
+        elif BET in action:
+            current_bet   = float(action.split()[-1])
+            aggr_label    = "raise" if current_action == "bet" else "bet"
+            current_action = "bet"
+
+            pct = _pct_pot(current_bet)
+
+            # Update committed money AFTER computing pct
+            current_street_actions[curr_pos] = current_bet
+
+            # All-in detection
+            remaining = round(current_stacks.get(curr_pos, 999999) - current_bet, 2)
+            if remaining <= 0:
+                current_stacks[curr_pos] = 0
+                action_dict[street].append(f"p{curr_pos} all in {current_bet}")
+                action_dict[f"{street}_%pot"].append(f"p{curr_pos} all in {pct}")
             else:
-                # This will be showdown
-                cards = action.split()[-1]
-                action_dict[street].append(f"p{curr_player_position} shows {cards}")
-    
-    
-    # The final increment from the river betting
-    pot += round(sum(list(current_street_actions.values())), 2)
-    pot_sizes.append(pot)
-    
-    action_dict["pot_sizes"] = pot_sizes  
-    action_dict["community_cards"] = community_cards  
-    action_dict["big_blind_size"] = bb_dollar  
-    action_dict["source"] = source  
-        
-             
+                current_stacks[curr_pos] = remaining
+                action_dict[street].append(f"p{curr_pos} {aggr_label} {current_bet}")
+                action_dict[f"{street}_%pot"].append(f"p{curr_pos} {aggr_label} {pct}")
+
+
+
+        elif CHECK_CALL in action:
+
+            if current_action == "checks":
+                action_dict[street].append(f"p{curr_pos} checks")
+                action_dict[f"{street}_%pot"].append(f"p{curr_pos} checks")
+
+            else:
+                # Determine how much this player still owes
+                already_invested = current_street_actions.get(curr_pos, 0.0)
+                difference       = round(current_bet - already_invested, 2)
+                stack            = current_stacks.get(curr_pos, 999999)
+                remaining        = round(stack - difference, 2)
+
+                if not difference:
+                    # Big blind checks their option
+                    action_dict[street].append(f"p{curr_pos} checks")
+                    action_dict[f"{street}_%pot"].append(f"p{curr_pos} checks")
+                    current_street_actions[curr_pos] = current_bet
+
+                elif remaining <= 0:
+                    # Calling all-in
+                    pct = _pct_pot(stack)
+                    current_stacks[curr_pos] = 0
+                    current_street_actions[curr_pos] = already_invested + stack
+                    action_dict[street].append(f"p{curr_pos} all in {stack}")
+                    action_dict[f"{street}_%pot"].append(f"p{curr_pos} all in {pct}")
+
+                else:
+                    # Regular call
+                    pct = _pct_pot(difference)
+                    current_stacks[curr_pos]         = remaining
+                    current_street_actions[curr_pos] = current_bet
+                    action_dict[street].append(f"p{curr_pos} calls {difference}")
+                    action_dict[f"{street}_%pot"].append(f"p{curr_pos} calls {pct}")
+
+
+        elif SHOW_MUCK in action:
+            cards = action.split()[-1]
+            action_dict[street].append(f"p{curr_pos} shows {cards}")
+            action_dict[f"{street}_%pot"].append(f"p{curr_pos} shows {cards}")
+
+    # Final pot increment from river
+    pot += round(sum(current_street_actions.values()), 2)
+    pot_sizes.append(round(pot, 2))
+
+    action_dict["pot_sizes"]      = pot_sizes
+    action_dict["community_cards"] = community_cards
+    action_dict["big_blind_size"] = bb_dollar
+    action_dict["source"]         = source
+
     return action_dict
 
 
@@ -396,8 +424,8 @@ def create_player_action_dict(actions: list[str], players: list[str], stacks: li
         
         current_stacks[player_id] -= (blind + ante)
         
-        player_action_dict[player_id]["blinds"] = str(blind)
-        player_action_dict[player_id]["antes"] = str(ante)
+        player_action_dict[player_id]["blinds"] = float(blind)
+        player_action_dict[player_id]["antes"] = float(ante)
 
     pot_sizes["pot_at_preflop"] = round(pot + sum(blind_bets), 2) # Include blind in record of pot size
     
@@ -651,26 +679,65 @@ def get_basic_player_features(position: int, hand_feature_set: dict):
 def get_active_player_features(hand_feature_set: dict):
     """
     For a given hand, create a player feature dictionary for each active player.
-    An active player is defined as a player who makes it to showdown in a hand
+    An active player is defined as a player who makes it to showdown in a hand.
+
+    Also calls create_full_action_dict to extract the full multiway action
+    sequence for all players per street. Since every player in the same hand
+    shares the same full sequence, these columns are identical across all
+    player rows for a given hand — hand.py reads them from the hero row.
     """
     
     rows = [] # Will return a list of feature dictionaries, one for each player
-    
 
     actions = hand_feature_set.get("actions")
-
     players = hand_feature_set.get("players")
     stacks = hand_feature_set.get("starting_stacks")
     blinds_or_straddles = hand_feature_set.get("blinds_or_straddles")
     antes = hand_feature_set.get("antes")
-    
+    source = hand_feature_set.get("source", "")
+    bb_dollar = hand_feature_set.get("bb_dollar", 0.0)
+
     action_dict = create_player_action_dict(actions, players, stacks, blinds_or_straddles, antes)
-           
+
     community_cards = action_dict.get('community_cards')
     street_player_counts = action_dict.get('active_player_counts')
     street_aggressors = action_dict.get('street_aggressors')
     pot_sizes = action_dict.get('pot_sizes')
-    
+
+    # Full multiway action sequence — all players, all streets
+    # Identical for every player row in this hand
+    try:
+        blind_bets_abs = [abs(b) for b in (blinds_or_straddles or [])]
+        full_action_dict = create_full_action_dict(
+            actions    = actions,
+            blind_bets = blind_bets_abs,
+            source     = source,
+            bb_dollar  = bb_dollar,
+            stacks     = stacks,
+            antes      = antes,
+        )
+        full_sequence_features = {
+            "full_action_preflop":       full_action_dict.get("preflop",      []),
+            "full_action_preflop_%pot":  full_action_dict.get("preflop_%pot", []),
+            "full_action_flop":          full_action_dict.get("flop",         []),
+            "full_action_flop_%pot":     full_action_dict.get("flop_%pot",    []),
+            "full_action_turn":          full_action_dict.get("turn",         []),
+            "full_action_turn_%pot":     full_action_dict.get("turn_%pot",    []),
+            "full_action_river":         full_action_dict.get("river",        []),
+            "full_action_river_%pot":    full_action_dict.get("river_%pot",   []),
+        }
+    except Exception:
+        full_sequence_features = {
+            "full_action_preflop":      [],
+            "full_action_preflop_%pot": [],
+            "full_action_flop":         [],
+            "full_action_flop_%pot":    [],
+            "full_action_turn":         [],
+            "full_action_turn_%pot":    [],
+            "full_action_river":        [],
+            "full_action_river_%pot":   [],
+        }
+
     for i, player in enumerate(players):
 
         position = i + 1
@@ -680,7 +747,15 @@ def get_active_player_features(hand_feature_set: dict):
                     
             player_features = get_basic_player_features(position, hand_feature_set)
             
-            all_player_features = player_features | player_actions | community_cards | pot_sizes | street_player_counts | street_aggressors
+            all_player_features = (
+                player_features
+                | player_actions
+                | community_cards
+                | pot_sizes
+                | street_player_counts
+                | street_aggressors
+                | full_sequence_features
+            )
             
             rows.append(all_player_features)
         
@@ -829,6 +904,17 @@ def convert_to_hand_data(player_level_rows, hero_position, villain_position):
         "villain_action_flop_%pot": villain_data["action_flop_%pot"],
         "villain_action_turn_%pot": villain_data["action_turn_%pot"],
         "villain_action_river_%pot": villain_data["action_river_%pot"],
+
+        # Full multiway action sequences — all players, all streets
+        # Read from hero_data (identical for hero and villain rows)
+        "full_action_preflop":      hero_data["full_action_preflop"],
+        "full_action_preflop_%pot": hero_data["full_action_preflop_%pot"],
+        "full_action_flop":         hero_data["full_action_flop"],
+        "full_action_flop_%pot":    hero_data["full_action_flop_%pot"],
+        "full_action_turn":         hero_data["full_action_turn"],
+        "full_action_turn_%pot":    hero_data["full_action_turn_%pot"],
+        "full_action_river":        hero_data["full_action_river"],
+        "full_action_river_%pot":   hero_data["full_action_river_%pot"],
     }
     
     
@@ -838,28 +924,4 @@ def convert_to_hand_data(player_level_rows, hero_position, villain_position):
     
 if __name__ == "__main__":
     
-    
-    hf = {
-        "variant": 'NT',
-        "ante_trimming_status": False,
-        "antes": [0, 0, 0, 0, 0],
-        "blinds_or_straddles": [0.10, 0.25, 0, 0, -0.25],
-        "min_bet": 0.25,
-        "starting_stacks": [28.68, 23.85, 4.35, 16.28, 25],
-        "actions": ['d dh p1 ????', 'd dh p2 ????', 'd dh p3 ????', 'd dh p4 ????', 'd dh p5 ????', 'p3 f', 'p4 cbr 0.75', 'p5 cc', 'p1 f', 'p2 cc', 'd db 3hTd8c', 'p2 cc', 'p4 cbr 1.52', 'p5 cc', 'p2 cc', 'd db Ad', 'p2 cc', 'p4 cc',  'p5 cc', 'd db 5d', 'p2 cbr 1.50', 'p4 f',  'p5 cbr 6.50', 'p2 cc', 'p2 sm ThTs', 'p4 sm ????'],
-        "venue": 'PartyPoker',
-        "time": '00:02:20',
-        "day": 1,
-        "month": 7,
-        "year": 2009,
-        "hand": 16405532628,
-        "seats": [5, 6, 1, 2, 4],
-        "table": 'Table  125559',
-        "players": ['p1', 'p2', 'p3', 'p4', 'p5'],
-        "winnings": [0, 7.26, 0, 0, 0],
-        "currency": 'USD',
-        "currency_symbol": '$'
-    }
-    
-    
-    pprint.pprint(create_player_action_dict(hf.get("actions"), hf.get("players"), hf.get("starting_stacks"), hf.get("blinds_or_straddles"), hf.get("antes")))
+    print()
