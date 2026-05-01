@@ -1,49 +1,22 @@
-# CSC1108 PRACTICUM
+# Bluff Detection with Machine Learning
 
-This is a template for CSC1108 practicums.  Please read these instructions carefully.
+## Overview
+This project builds a machine learning pipeline to detect bluffing behaviour from poker hand histories.
 
-This file is written in
-[markdown](https://guides.github.com/features/mastering-markdown/).  Markdown
-is a suitable format for documents stored in git repositories.
+The scripts process raw data into a labelled dataset with engineered features, ready for model training and evaluation.
 
-## Instructions
+---
 
-You *must* do the following:
+## Pipeline
 
-1 - Fork this repo.
+Run the scripts in the following order:
 
-2 - These repos must be named according to the relevant year and module; for example:
-     the format:
-
-     2026-csc1097-XXXXXX
-
-(where XXXXXX can be anything at all).
-
-For example, if Stephen Blott were to be doing an CSC1108 practicum, he could rename
-his repo as:
-
-     2026-csc1097-sblott
-
-
-You should also update the *Project description*.
-
-3 - This directory has two important sub-directories.
-
-- All of your source code should be placed in the `src` sub-directory.
-
-- All of your documentation should be placed in the `docs` sub-directory.
-
-4 - There is further important documentation in the `docs` directory.  Read that next.
-
-When you are have followed all of these instructions and are sure that you
-understand what is expected, you may replace the contents of this file with a
-brief description of your project (two or three paragraphs).
-
-## Additional Resources
-
-- Git [cheat sheet](https://gitlab.computing.dcu.ie/sblott/local-gitlab-documentation/blob/master/cheat-sheet.md)
-- Gitlab [CI environment](https://gitlab.computing.dcu.ie/sblott/docker-ci-environment) and it's [available software](https://gitlab.computing.dcu.ie/sblott/docker-ci-environment/blob/master/Dockerfile)
-- Example projects with CI configured:
-   * [Python](https://gitlab.computing.dcu.ie/sblott/test-project-python)
-   * [Java](https://gitlab.computing.dcu.ie/sblott/test-project-java)
-   * [MySql](https://gitlab.computing.dcu.ie/sblott/test-project-mysql)
+```bash
+python scripts/dataset_building/filtering/get_showdown_hands.py
+python scripts/dataset_building/showdown/player.py
+python scripts/dataset_building/showdown/hand.py
+python scripts/dataset_building/player_statistics/actions.py
+python scripts/dataset_building/player_statistics/metrics.py
+python scripts/labelling/emhs_labelling.py
+python scripts/features/features.py
+python scripts/labelling/equity_threshold_monte_carlo.py
