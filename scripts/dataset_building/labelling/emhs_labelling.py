@@ -1,6 +1,13 @@
 import pandas as pd
 import numpy as np
 from collections import Counter
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[3]  # go up to repo root
+
+INPUT = ROOT / "data" / "tabular" / "hv_raw.parquet"
+OUTPUT = ROOT / "data" / "tabular" / "hv_labelled.parquet"
 
 # --------------------------
 # Card rank mapping
@@ -252,18 +259,9 @@ def process_file(input_path, output_path):
     
     print(f"Saved output to {output_path}")
 
-# --------------------------
-# CLI entry
-# --------------------------
+
+
 if __name__ == "__main__":
-    # import argparse
 
-    # parser = argparse.ArgumentParser(description="EMHS Poker Classifier")
-    # parser.add_argument("input", help="Input parquet file")
-    # parser.add_argument("output", help="Output parquet file")
 
-    # args = parser.parse_args()
-    
-    input = r"C:\Users\rossl\Local Documents\College\Year 4\Final Year Project\2026-csc1108-bluff-detection\data\tabular\hv_raw.parquet"
-    output = r"C:\Users\rossl\Local Documents\College\Year 4\Final Year Project\2026-csc1108-bluff-detection\data\tabular\hv_labelled.parquet"
-    process_file(input, output)
+    process_file(INPUT, OUTPUT)

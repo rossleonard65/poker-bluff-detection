@@ -2,13 +2,16 @@ import pandas as pd
 import numpy as np
 import re
 import json
+from pathlib import Path
 
 from board_card_features import encode_community_cards
 
 
-INPUT_FILE = r"C:\Users\rossl\Local Documents\College\Year 4\Final Year Project\2026-csc1108-bluff-detection\data\tabular\hv_labelled.parquet"
-OUTPUT_FILE = r"C:\Users\rossl\Local Documents\College\Year 4\Final Year Project\2026-csc1108-bluff-detection\data\tabular\hv_labelled_features.parquet"
-FEATURE_LIST_LOCATION = r"C:\Users\rossl\Local Documents\College\Year 4\Final Year Project\2026-csc1108-bluff-detection\data\tabular\full_feature_list.json"
+ROOT = Path(__file__).resolve().parents[3]  # go up to repo root
+
+INPUT_FILE = ROOT / "data" / "tabular" / "hv_labelled.parquet"
+OUTPUT_PATH = ROOT / "data" / "tabluar" / "hv_labelled_features.parquet"
+FEATURE_LIST_LOCATION = ROOT / "data" / "tabluar" / "hv_labelled_features.parquet" / "full_feature_list.json"
 
 # ---------------------------
 # Load parquet file
@@ -476,5 +479,5 @@ print(f"Total feature columns added to data: {new_column_count}")
 with open(FEATURE_LIST_LOCATION, "w") as f:
     json.dump(df.columns.tolist(), f, indent=4)
 
-df.to_parquet(OUTPUT_FILE, index=False)
-print(f"Feature-engineered parquet saved to: {OUTPUT_FILE}")
+df.to_parquet(OUTPUT_PATH, index=False)
+print(f"Feature-engineered parquet saved to: {OUTPUT_PATH}")

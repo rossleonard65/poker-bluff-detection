@@ -27,6 +27,8 @@ from collections import Counter
 from joblib import Parallel, delayed
 from tqdm import tqdm
 from datetime import datetime
+from pathlib import Path
+
 
 # =============================================================================
 # CONFIG
@@ -35,8 +37,12 @@ N_SAMPLES   = 1500    # Monte Carlo samples per row
 N_JOBS      = 7      # Workers — leave 1 core free for OS on 8-core machine
 CHUNK_SIZE  = 1000   # Rows per job — sweet spot for overhead vs granularity
 
-INPUT_PATH  = r"C:\Users\rossl\Local Documents\College\Year 4\Final Year Project\2026-csc1108-bluff-detection\data\tabular\hv_labelled_features.parquet"
-OUTPUT_PATH = r"C:\Users\rossl\Local Documents\College\Year 4\Final Year Project\2026-csc1108-bluff-detection\data\modelling\dynamic_labelled_data_MC1500.parquet"
+
+ROOT = Path(__file__).resolve().parents[3]  # go up to repo root
+
+INPUT_PATH = ROOT / "data" / "tabular" / "hv_labelled.parquet"
+OUTPUT_PATH = ROOT / "data" / "modelling" / "dynamic_labelled_data_MC1500.parquet"
+
 
 # =============================================================================
 # PREFLOP COMBO RANKING  (built once at import, shared across workers via spawn)
