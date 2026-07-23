@@ -1,22 +1,62 @@
-# Bluff Detection with Machine Learning
+# Poker Bluff Detection Using Machine Learning
 
 ## Overview
-This project builds a machine learning pipeline to detect bluffing behaviour from poker hand histories.
 
-The scripts process raw data into a labelled dataset with engineered features, ready for model training and evaluation.
+This project investigates whether machine learning models can distinguish **bluff bets** from **value bets** in No-Limit Texas Hold'em poker.
 
----
+Starting from 21 millions raw online poker hand logs, I developed a complete data science pipeline that:
 
-## Pipeline
+- Parses raw hand history logs
+- Engineers player, betting, and board texture features
+- Estimates hand strength using Monte Carlo simulation
+- Labels betting decisions as bluffs or value bets
+- Trains and evaluates multiple machine learning models, including XGBoost and a hybrid CNN–GRU–MLP architecture
 
-Run the scripts in the following order:
+The project was completed as my final-year dissertation for a BSc in Data Science & Artificial Intelligence.
 
-```bash
-python scripts/dataset_building/filtering/get_showdown_hands.py
-python scripts/dataset_building/showdown/player.py
-python scripts/dataset_building/showdown/hand.py
-python scripts/dataset_building/player_statistics/actions.py
-python scripts/dataset_building/player_statistics/metrics.py
-python scripts/labelling/emhs_labelling.py
-python scripts/features/features.py
-python scripts/labelling/equity_threshold_monte_carlo.py
+
+## Project Structure
+
+scripts/
+- Dataset parsing and feature engineering
+
+src/
+- Machine learning experiments and training
+
+notebooks/
+- Exploratory analysis and evaluation
+
+models/
+- Figures and model architecture
+
+clustering/
+- A brief analysis of player profiles using clustering
+
+docs/
+- Project proposal and documentation
+
+
+## Data Processing Pipeline
+
+The dataset is constructed through the following stages:
+
+1. Extract showdown hands
+2. Parse player and hand information
+3. Calculate player statistics
+4. Estimate hand strength using Monte Carlo simulation
+5. Generate engineered features
+6. Label betting actions as bluffs or value bets
+7. Produce the final modelling dataset
+
+
+
+## Results
+
+Several machine learning approaches were evaluated, including:
+
+- XGBoost baseline
+- Hybrid CNN–GRU–MLP neural network
+- Feature ablation studies
+- Dataset filtering experiments
+
+Performance was assessed using both ROC AUC and an expected-value (EV) metric tailored to poker decision making.
